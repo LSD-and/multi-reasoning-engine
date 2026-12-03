@@ -1,0 +1,509 @@
+"""编排器：两轮质询循环 + 事件发布 + 结果落库。
+
+run_debate_session 不依赖数据库，方便注入内存 emit 做单元测试；
+RunExecutor 负责把会话过程写成事件，并在结束时持久化完整结果。
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import Settings
+from app.db.models import (
+    ClaimRecord,
+    DebateRound,
+    DivergenceRecord,
+    EventRecord,
+    QuestionRecord,
+    RejectedOptionRecord,
+    RevisionRecord,
+    Run,
+    utcnow,
+)
+from app.debate.blackboard import Blackboard
+from app.debate.convergence import (
+    build_stable_answer,
+    evaluate_convergence,
+    judge_confidence,
+)
+from app.debate.roles import Critic, Responder, Solver
+from app.debate.types import DebateOutcome, RoundRecord
+from app.providers.base import LLMProvider, build_provider
+
+EmitFn = Callable[
+    [int | None, str, str, str, dict[str, Any]], Awaitable[None]
+]
+
+
+async def run_debate_session(
+    *,
+    question: str,
+    provider: LLMProvider,
+    max_rounds: int,
+    threshold: float = 0.95,
+    emit: EmitFn,
+) -> DebateOutcome:
+    blackboard = Blackboard(question=question)
+    solver = Solver()
+    critic_b = Critic("B", "A")
+    critic_c = Critic("C", "B")
+    responder_a = Responder("A")
+    responder_b = Responder("B")
+
+    await emit(
+        0,
+        "system",
+        "run_started",
+        f"辩论开始：{question}",
+        {"question": question, "max_rounds": max_rounds, "provider": provider.name},
+    )
+
+    await solver.solve(provider, blackboard)
+    await emit(
+        0,
+        "A",
+        "solve",
+        blackboard.conclusion,
+        {
+            "conclusion": blackboard.conclusion,
+            "assumptions": list(blackboard.assumptions),
+            "claims": [
+                {"key": claim.key, "text": claim.text, "evidence": claim.evidence}
+                for claim in blackboard.claims
+            ],
+        },
+    )
+
+    rounds: list[RoundRecord] = []
+    convergence: str | None = None
+    prev_in = set(blackboard.claim_keys)
+
+    for round_no in range(1, max_rounds + 1):
+        await emit(
+            round_no,
+            "system",
+            "round_started",
+            f"第 {round_no} 轮开始",
+            {"round": round_no},
+        )
+        prev_conclusion = blackboard.conclusion
+
+        # --- B 质询 A ---
+        questions_b = await critic_b.critique(provider, blackboard, round_no)
+        await _emit_questions(emit, round_no, critic_b.actor, questions_b)
+        revision_mark = len(blackboard.revisions)
+        divergence_mark = len(blackboard.divergences)
+        reject_mark = len(blackboard.rejected)
+        if questions_b:
+            await responder_a.respond(provider, blackboard, questions_b, round_no)
+        await _emit_delta(
+            emit,
+            round_no,
+            "A",
+            blackboard,
+            questions_b,
+            revision_mark,
+            divergence_mark,
+            reject_mark,
+        )
+
+        # --- C 深挖 B ---
+        questions_c = await critic_c.critique(provider, blackboard, round_no)
+        await _emit_questions(emit, round_no, critic_c.actor, questions_c)
+        revision_mark = len(blackboard.revisions)
+        divergence_mark = len(blackboard.divergences)
+        reject_mark = len(blackboard.rejected)
+        if questions_c:
+            await responder_b.respond(provider, blackboard, questions_c, round_no)
+        await _emit_delta(
+            emit,
+            round_no,
+            "B",
+            blackboard,
+            questions_c,
+            revision_mark,
+            divergence_mark,
+            reject_mark,
+        )
+
+        raised = len(questions_b) + len(questions_c)
+        result = evaluate_convergence(
+            prev_conclusion=prev_conclusion,
+            conclusion=blackboard.conclusion,
+            blackboard=blackboard,
+            raised_count=raised,
+            round_no=round_no,
+            max_rounds=max_rounds,
+            threshold=threshold,
+            prev_in_set=prev_in,
+        )
+        prev_in = set(result.in_set)
+
+        rounds.append(
+            RoundRecord(
+                round_no=round_no,
+                similarity=result.similarity,
+                raised=raised,
+                open_count=result.open_count,
+                in_set=result.in_set,
+                out_set=result.out_set,
+                undecided=result.undecided,
+                converged=result.converged,
+                reason=result.reason,
+            )
+        )
+        await emit(
+            round_no,
+            "system",
+            "round_evaluated",
+            result.reason or "未收敛，进入下一轮",
+            {
+                "round": round_no,
+                "similarity": result.similarity,
+                "raised": raised,
+                "open": result.open_count,
+                "in_set": result.in_set,
+                "out_set": result.out_set,
+                "undecided": result.undecided,
+                "survival_jaccard": result.survival_jaccard,
+                "converged": result.converged,
+                "reason": result.reason,
+            },
+        )
+
+        if result.converged:
+            convergence = result.reason
+            break
+
+    stable = build_stable_answer(blackboard)
+    confidence = judge_confidence(convergence, stable)
+    convergence = convergence or "未收敛（达到轮数上限）"
+
+    outcome = DebateOutcome(
+        blackboard=blackboard,
+        rounds=rounds,
+        convergence=convergence,
+        confidence=confidence,
+        stable=stable,
+    )
+
+    await emit(
+        len(rounds),
+        "system",
+        "run_completed",
+        blackboard.conclusion,
+        {
+            "conclusion": blackboard.conclusion,
+            "confidence": confidence,
+            "convergence": convergence,
+            "rounds": len(rounds),
+            "stable": stable,
+        },
+    )
+    return outcome
+
+
+# ---------------------------------------------------------------------------
+# 事件辅助
+# ---------------------------------------------------------------------------
+
+async def _emit_questions(
+    emit: EmitFn, round_no: int, actor: str, questions: list
+) -> None:
+    if not questions:
+        await emit(
+            round_no,
+            actor,
+            "critique",
+            "未发现新的可证伪问题，本轮质询枯竭",
+            {"actor": actor, "questions": [], "exhausted": True},
+        )
+        return
+    for question in questions:
+        await emit(
+            round_no,
+            actor,
+            "critique",
+            f"{question.key} {question.text}",
+            {
+                "actor": actor,
+                "question_id": question.key,
+                "text": question.text,
+                "falsify_if": question.falsify_if,
+                "claim_ref": question.claim_ref,
+            },
+        )
+
+
+async def _emit_delta(
+    emit: EmitFn,
+    round_no: int,
+    actor: str,
+    blackboard: Blackboard,
+    questions: list,
+    revision_mark: int,
+    divergence_mark: int,
+    reject_mark: int,
+) -> None:
+    for question in questions:
+        await emit(
+            round_no,
+            actor,
+            "answer",
+            f"{question.key} {question.answer or '未回答'}",
+            {
+                "actor": actor,
+                "question_id": question.key,
+                "answer": question.answer,
+                "verdict": question.verdict,
+                "status": question.status,
+            },
+        )
+
+    for revision in blackboard.revisions[revision_mark:]:
+        await emit(
+            round_no,
+            revision.actor,
+            "revise",
+            f"{revision.claim_ref or '结论'} {revision.change}",
+            {
+                "actor": revision.actor,
+                "claim_ref": revision.claim_ref,
+                "change": revision.change,
+                "why": revision.why,
+            },
+        )
+
+    for divergence in blackboard.divergences[divergence_mark:]:
+        await emit(
+            round_no,
+            "system",
+            "divergence",
+            divergence.point,
+            {
+                "point": divergence.point,
+                "a_view": divergence.a_view,
+                "b_view": divergence.b_view,
+            },
+        )
+
+    for rejected in blackboard.rejected[reject_mark:]:
+        await emit(
+            round_no,
+            "system",
+            "reject",
+            f"否决 {rejected.option}",
+            {"option": rejected.option, "reason": rejected.reason},
+        )
+
+
+# ---------------------------------------------------------------------------
+# 数据库执行器
+# ---------------------------------------------------------------------------
+
+class RunExecutor:
+    def __init__(
+        self,
+        *,
+        session_factory: async_sessionmaker[AsyncSession],
+        settings: Settings,
+        run_id: str,
+    ) -> None:
+        self.session_factory = session_factory
+        self.settings = settings
+        self.run_id = run_id
+        self._seq = 0
+        self._seq_ready = False
+
+    async def execute(self) -> None:
+        provider: LLMProvider | None = None
+        try:
+            async with self.session_factory() as session:
+                run = await session.get(Run, self.run_id)
+                if run is None:
+                    return
+                run.status = "running"
+                run.started_at = utcnow()
+                run.heartbeat_at = utcnow()
+                await session.commit()
+                question = run.question
+                max_rounds = run.max_rounds
+                provider_name = run.provider
+
+            provider = build_provider(provider_name, self.settings)
+            outcome = await run_debate_session(
+                question=question,
+                provider=provider,
+                max_rounds=max_rounds,
+                threshold=self.settings.convergence_threshold,
+                emit=self._emit,
+            )
+
+            async with self.session_factory() as session:
+                await self._persist(session, outcome)
+                await session.commit()
+        except Exception as exc:  # noqa: BLE001 - 后台任务必须兜底
+            await self._fail(exc)
+        finally:
+            if provider is not None:
+                await provider.aclose()
+
+    async def _emit(
+        self,
+        round_no: int | None,
+        actor: str,
+        kind: str,
+        content: str,
+        payload: dict[str, Any],
+    ) -> None:
+        if not self._seq_ready:
+            async with self.session_factory() as session:
+                current = await session.scalar(
+                    select(func.max(EventRecord.seq)).where(
+                        EventRecord.run_id == self.run_id
+                    )
+                )
+                self._seq = int(current or 0)
+                self._seq_ready = True
+
+        self._seq += 1
+        event = EventRecord(
+            run_id=self.run_id,
+            seq=self._seq,
+            round_no=round_no,
+            actor=actor,
+            kind=kind,
+            content=content[:4000],
+            payload_json=json.dumps(payload, ensure_ascii=False, default=str),
+        )
+        async with self.session_factory() as session:
+            session.add(event)
+            await session.execute(
+                update(Run)
+                .where(Run.id == self.run_id)
+                .values(heartbeat_at=utcnow())
+            )
+            await session.commit()
+
+    async def _persist(self, session: AsyncSession, outcome: DebateOutcome) -> None:
+        run = await session.get(Run, self.run_id)
+        if run is None:
+            return
+        blackboard = outcome.blackboard
+        stable = outcome.stable
+
+        run.status = "completed"
+        run.rounds_done = len(outcome.rounds)
+        run.conclusion = blackboard.conclusion
+        run.confidence = outcome.confidence
+        run.convergence_reason = outcome.convergence[:255]
+        run.stable_json = json.dumps(stable, ensure_ascii=False)
+        run.finished_at = utcnow()
+        run.error = None
+
+        supported = {item["key"] for item in stable.get("supported", [])}
+        defeated = {item["key"] for item in stable.get("defeated", [])}
+
+        for claim in blackboard.claims:
+            status = (
+                "supported"
+                if claim.key in supported
+                else "defeated"
+                if claim.key in defeated
+                else "undecided"
+            )
+            session.add(
+                ClaimRecord(
+                    run_id=self.run_id,
+                    key=claim.key,
+                    round_no=claim.round_no,
+                    text=claim.text,
+                    evidence_json=json.dumps(claim.evidence, ensure_ascii=False),
+                    status=status,
+                )
+            )
+
+        for question in blackboard.questions:
+            session.add(
+                QuestionRecord(
+                    run_id=self.run_id,
+                    key=question.key,
+                    round_no=question.round_no,
+                    by=question.by,
+                    target=question.target,
+                    text=question.text,
+                    falsify_if=question.falsify_if,
+                    claim_ref=question.claim_ref,
+                    status=question.status,
+                    answer=question.answer,
+                    verdict=question.verdict,
+                )
+            )
+
+        for revision in blackboard.revisions:
+            session.add(
+                RevisionRecord(
+                    run_id=self.run_id,
+                    round_no=revision.round_no,
+                    actor=revision.actor,
+                    claim_ref=revision.claim_ref,
+                    change=revision.change,
+                    why=revision.why,
+                )
+            )
+
+        for divergence in blackboard.divergences:
+            session.add(
+                DivergenceRecord(
+                    run_id=self.run_id,
+                    round_no=divergence.round_no,
+                    point=divergence.point,
+                    a_view=divergence.a_view,
+                    b_view=divergence.b_view,
+                )
+            )
+
+        for rejected in blackboard.rejected:
+            session.add(
+                RejectedOptionRecord(
+                    run_id=self.run_id,
+                    round_no=rejected.round_no,
+                    option=rejected.option,
+                    reason=rejected.reason,
+                )
+            )
+
+        for record in outcome.rounds:
+            session.add(
+                DebateRound(
+                    run_id=self.run_id,
+                    round_no=record.round_no,
+                    similarity=record.similarity,
+                    raised=record.raised,
+                    open_count=record.open_count,
+                    in_set_json=json.dumps(record.in_set, ensure_ascii=False),
+                    out_set_json=json.dumps(record.out_set, ensure_ascii=False),
+                    undecided_json=json.dumps(record.undecided, ensure_ascii=False),
+                    converged=record.converged,
+                    reason=record.reason,
+                )
+            )
+
+    async def _fail(self, exc: Exception) -> None:
+        message = f"{type(exc).__name__}: {exc}"[:2000]
+        try:
+            async with self.session_factory() as session:
+                run = await session.get(Run, self.run_id)
+                if run is not None:
+                    run.status = "failed"
+                    run.error = message
+                    run.finished_at = utcnow()
+                    await session.commit()
+            await self._emit(0, "system", "run_failed", message, {"error": message})
+        except Exception:  # noqa: BLE001 - 失败兜底不能再抛
+            pass

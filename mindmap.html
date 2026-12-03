@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AGON 多 AI 辩论引擎 · 彩色思维导图与使用指南</title>
+<style>
+  :root {
+    --bg: #f7f4ee;
+    --bg2: #fffdf8;
+    --ink: #1e2430;
+    --muted: #5f6a78;
+    --rule: #e5dfd3;
+    --shadow: 0 10px 30px rgba(31, 36, 48, 0.08);
+    --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    padding: 48px 24px 72px;
+    background:
+      radial-gradient(800px 460px at 8% -4%, rgba(99, 102, 241, 0.10), transparent 62%),
+      radial-gradient(760px 480px at 96% 4%, rgba(236, 72, 153, 0.09), transparent 60%),
+      radial-gradient(900px 520px at 50% 106%, rgba(16, 185, 129, 0.08), transparent 62%),
+      var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page { max-width: 1280px; margin: 0 auto; }
+
+  /* ---------- 页头 ---------- */
+  header.hero { text-align: center; margin-bottom: 34px; }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #6366f1;
+    margin-bottom: 14px;
+  }
+  .eyebrow::before, .eyebrow::after {
+    content: "";
+    width: 26px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #6366f1, #ec4899);
+  }
+  .eyebrow::after { background: linear-gradient(90deg, #ec4899, #f59e0b); }
+
+  h1 {
+    margin: 0 0 12px;
+    font-size: clamp(30px, 4.2vw, 46px);
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+    font-weight: 800;
+    background: linear-gradient(100deg, #4f46e5 0%, #db2777 55%, #ea580c 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .subtitle {
+    margin: 0 auto;
+    max-width: 780px;
+    color: var(--muted);
+    font-size: 17px;
+  }
+
+  .hero-chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .hero-chips span {
+    padding: 5px 13px;
+    border-radius: 999px;
+    font-size: 13px;
+    background: rgba(255, 255, 255, 0.8);
+    border: 1px solid var(--rule);
+    color: #47505e;
+    box-shadow: 0 2px 8px rgba(31, 36, 48, 0.04);
+  }
+
+  /* ---------- 思维导图 ---------- */
+  .map-wrap {
+    position: relative;
+    background: rgba(255, 253, 248, 0.72);
+    border: 1px solid var(--rule);
+    border-radius: 28px;
+    padding: 38px 30px;
+    box-shadow: var(--shadow);
+    margin-bottom: 56px;
+  }
+
+  .mindmap {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 320px 1fr;
+    gap: 34px;
+    align-items: center;
+  }
+
+  .links {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* 中心节点 */
+  .core {
+    position: relative;
+    z-index: 2;
+    padding: 30px 24px;
+    border-radius: 24px;
+    color: #fff;
+    text-align: center;
+    background:
+      radial-gradient(140px 90px at 18% 12%, rgba(255, 255, 255, 0.28), transparent 70%),
+      linear-gradient(150deg, #4f46e5 0%, #7c3aed 42%, #db2777 100%);
+    box-shadow:
+      0 18px 40px rgba(99, 102, 241, 0.34),
+      0 4px 14px rgba(219, 39, 119, 0.28);
+  }
+  .core::before {
+    content: "";
+    position: absolute;
+    inset: -10px;
+    border-radius: 30px;
+    border: 2px dashed rgba(99, 102, 241, 0.28);
+    animation: spin 26s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .core .logo {
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 0.3em;
+    opacity: 0.9;
+    margin-bottom: 6px;
+  }
+  .core h2 {
+    margin: 0 0 8px;
+    font-size: 27px;
+    letter-spacing: 0.02em;
+  }
+  .core p {
+    margin: 0 0 16px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.88);
+  }
+  .core-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .core-stats div {
+    padding: 7px 4px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .core-stats b {
+    display: block;
+    font-size: 16px;
+    font-family: var(--mono);
+  }
+
+  /* 分支卡片 */
+  .branch {
+    position: relative;
+    background: #fff;
+    border: 1px solid var(--rule);
+    border-radius: 18px;
+    padding: 16px 18px 15px;
+    box-shadow: 0 6px 18px rgba(31, 36, 48, 0.06);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    overflow: hidden;
+  }
+  .branch::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 5px;
+    background: var(--c);
+  }
+  .branch:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px rgba(31, 36, 48, 0.12);
+  }
+
+  .branch header {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 5px;
+  }
+  .branch .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 16%, transparent);
+    flex: none;
+  }
+  .branch h3 {
+    margin: 0;
+    font-size: 16px;
+    letter-spacing: 0.01em;
+  }
+  .branch .tag {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--c);
+    background: color-mix(in srgb, var(--c) 12%, #fff);
+    border-radius: 7px;
+    padding: 1px 7px;
+  }
+
+  .branch .summary {
+    margin: 0 0 9px;
+    font-size: 12.5px;
+    color: var(--muted);
+    padding-left: 19px;
+  }
+
+  .leaves {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 19px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .leaves li {
+    font-size: 13px;
+    color: #3c4552;
+    padding-left: 14px;
+    position: relative;
+    line-height: 1.5;
+  }
+  .leaves li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    width: 6px;
+    height: 6px;
+    border-radius: 2px;
+    transform: rotate(45deg);
+    background: color-mix(in srgb, var(--c) 70%, #fff);
+  }
+  .leaves code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: #f3f1eb;
+    border-radius: 5px;
+    padding: 1px 5px;
+    color: #333b47;
+  }
+
+  /* ---------- 通用内容区 ---------- */
+  section.block { margin-top: 54px; }
+
+  .block-head {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    margin-bottom: 22px;
+  }
+  .block-head .num {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(135deg, #6366f1, #db2777);
+    border-radius: 8px;
+    padding: 3px 9px;
+  }
+  .block-head h2 {
+    margin: 0;
+    font-size: clamp(22px, 2.6vw, 28px);
+    letter-spacing: -0.01em;
+  }
+  .block-head p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  /* 上手步骤 */
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+  .step {
+    position: relative;
+    background: var(--bg2);
+    border: 1px solid var(--rule);
+    border-radius: 18px;
+    padding: 20px 18px 18px;
+    box-shadow: 0 6px 18px rgba(31, 36, 48, 0.05);
+  }
+  .step .n {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 14px;
+    color: #fff;
+    background: var(--c);
+    margin-bottom: 12px;
+  }
+  .step h3 { margin: 0 0 6px; font-size: 15px; }
+  .step p { margin: 0; font-size: 13px; color: var(--muted); }
+  .step code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: #f3f1eb;
+    border-radius: 5px;
+    padding: 1px 5px;
+  }
+
+  /* 代码块 */
+  .code-card {
+    background: #171b24;
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 12px 30px rgba(23, 27, 36, 0.25);
+    overflow-x: auto;
+  }
+  .code-card .label {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: #7dd3fc;
+    margin-bottom: 10px;
+  }
+  .code-card pre {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.75;
+    color: #dbe4f0;
+    white-space: pre;
+  }
+  .code-card .c { color: #7f8ea3; }
+  .code-card .k { color: #fbbf24; }
+  .code-card .s { color: #86efac; }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 20px;
+  }
+
+  /* 表格 */
+  .table-card {
+    background: var(--bg2);
+    border: 1px solid var(--rule);
+    border-radius: 18px;
+    padding: 6px 20px 14px;
+    box-shadow: 0 6px 18px rgba(31, 36, 48, 0.05);
+    overflow-x: auto;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    text-align: left;
+    padding: 12px 10px 9px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    border-bottom: 2px solid var(--rule);
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 9px 10px;
+    border-bottom: 1px solid #eee9df;
+    vertical-align: top;
+    color: #3c4552;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  td code, .table-card code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: #f3f1eb;
+    border-radius: 5px;
+    padding: 1px 5px;
+    white-space: nowrap;
+  }
+  .pill {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .pill.get { color: #0369a1; background: #e0f2fe; }
+  .pill.post { color: #9d174d; background: #fce7f3; }
+  .pill.sse { color: #6d28d9; background: #ede9fe; }
+
+  /* 结果解读 */
+  .read-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+  }
+  .read-card {
+    background: var(--bg2);
+    border: 1px solid var(--rule);
+    border-top: 4px solid var(--c);
+    border-radius: 14px;
+    padding: 15px 16px;
+    box-shadow: 0 5px 14px rgba(31, 36, 48, 0.05);
+  }
+  .read-card h4 { margin: 0 0 6px; font-size: 14px; }
+  .read-card p { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+  .tips {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 22px;
+  }
+  .tips li {
+    position: relative;
+    padding-left: 24px;
+    font-size: 13.5px;
+    color: #3c4552;
+  }
+  .tips li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    color: #fff;
+    background: #10b981;
+  }
+
+  /* 图例 */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 30px;
+    padding-top: 20px;
+    border-top: 1px dashed var(--rule);
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+
+  footer {
+    margin-top: 64px;
+    padding-top: 22px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  footer code {
+    font-family: var(--mono);
+    background: #f3f1eb;
+    border-radius: 5px;
+    padding: 1px 5px;
+  }
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width: 1080px) {
+    .mindmap { grid-template-columns: 1fr; gap: 20px; }
+    .links { display: none; }
+    .core { order: -1; max-width: 420px; margin: 0 auto; }
+    .side { gap: 14px; }
+    .branch { border-left: 6px solid var(--c); }
+    .branch::before { display: none; }
+    .steps, .read-grid { grid-template-columns: 1fr 1fr; }
+    .two-col { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 620px) {
+    body { padding: 30px 14px 52px; }
+    .map-wrap { padding: 24px 16px; border-radius: 20px; }
+    .steps, .read-grid, .tips { grid-template-columns: 1fr; }
+    .core::before { display: none; }
+    .branch { padding: 14px 14px 13px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .core::before { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="hero">
+    <div class="eyebrow">AGON Debate Engine</div>
+    <h1>多 AI 辩论引擎 · 工具思维导图</h1>
+    <p class="subtitle">三角色对抗、证据分级、收敛判定与稳定答案。不是让模型赢，而是把结论逼到可证伪、可审计、可复现。</p>
+    <div class="hero-chips">
+      <span>FastAPI + SSE</span>
+      <span>PostgreSQL / SQLite</span>
+      <span>Docker Compose</span>
+      <span>Mock / OpenAI 兼容</span>
+    </div>
+  </header>
+
+  <!-- ============ 思维导图主体 ============ -->
+  <div class="map-wrap">
+    <div class="mindmap" id="mindmap">
+      <svg class="links" id="links" aria-hidden="true"></svg>
+
+      <!-- 左侧 4 个分支 -->
+      <div class="side left">
+        <article class="branch" style="--c:#0ea5e9">
+          <header>
+            <span class="dot"></span>
+            <h3>稳定答案</h3>
+            <span class="tag">05</span>
+          </header>
+          <p class="summary">辩论结束后，输出的是结构化结论而非一段漂亮话。</p>
+          <ul class="leaves">
+            <li><code>supported</code> 存活且证据充分的主张</li>
+            <li><code>defeated</code> 被证伪或已放弃的主张</li>
+            <li><code>undecided</code> 证据不足、暂无法判定</li>
+            <li><code>open_questions</code> 尚未回答的质询</li>
+            <li><code>divergences</code> 双方仍存在的分歧</li>
+            <li><code>rejected_options</code> 明确否决的方案及理由</li>
+          </ul>
+        </article>
+
+        <article class="branch" style="--c:#8b5cf6">
+          <header>
+            <span class="dot"></span>
+            <h3>技术架构</h3>
+            <span class="tag">06</span>
+          </header>
+          <p class="summary">单机可跑、容器可部署，事件写入数据库后由 SSE 推送。</p>
+          <ul class="leaves">
+            <li>FastAPI 0.115 + Pydantic 配置层</li>
+            <li>asyncio 后台编排，接口不阻塞</li>
+            <li>SQLAlchemy 2.0 async：SQLite / PostgreSQL</li>
+            <li>事件表 <code>(run_id, seq)</code> 唯一，SSE 轮询推送</li>
+            <li>Docker 多阶段镜像 + 非 root 用户 + healthcheck</li>
+            <li>心跳 <code>heartbeat_at</code> 与残留任务清理</li>
+          </ul>
+        </article>
+
+        <article class="branch" style="--c:#f97316">
+          <header>
+            <span class="dot"></span>
+            <h3>配置与模型</h3>
+            <span class="tag">07</span>
+          </header>
+          <p class="summary">全部通过 <code>DEBATE_</code> 前缀环境变量注入，切换模型不改代码。</p>
+          <ul class="leaves">
+            <li><code>mock</code>：确定性剧本，离线演示调度逻辑</li>
+            <li><code>openai</code>：兼容 DeepSeek / vLLM / Ollama</li>
+            <li>默认模型 <code>deepseek-flash</code>（可替换）</li>
+            <li>最大输出 <code>16384</code> tokens（含思考 token）</li>
+            <li>收敛阈值 <code>0.95</code>，默认 2 轮、上限 5 轮</li>
+            <li>SSE 轮询 <code>0.35s</code>，残留判定 <code>300s</code></li>
+          </ul>
+        </article>
+
+        <article class="branch" style="--c:#14b8a6">
+          <header>
+            <span class="dot"></span>
+            <h3>使用与运维</h3>
+            <span class="tag">08</span>
+          </header>
+          <p class="summary">一条 compose 命令启动，浏览器里完成全部操作。</p>
+          <ul class="leaves">
+            <li><code>docker compose up -d --build</code> 启动</li>
+            <li>页面输入问题 → 选轮数与模型 → 开始辩论</li>
+            <li>实时事件流：质询 / 应答 / 修订 / 分歧</li>
+            <li>结果面板：结论、存活集、证据徽章、轮次判定</li>
+            <li><code>pytest -q</code> 覆盖收敛与会话编排</li>
+            <li><code>/healthz</code> 健康检查，日志 <code>docker compose logs</code></li>
+          </ul>
+        </article>
+      </div>
+
+      <!-- 中心节点 -->
+      <div class="core">
+        <div class="logo">A G O N</div>
+        <h2>多 AI 辩论引擎</h2>
+        <p>把一次答案生成，变成一场<br>可被证伪的结构化辩论</p>
+        <div class="core-stats">
+          <div><b>3</b>角色协作</div>
+          <div><b>2–5</b>轮质询</div>
+          <div><b>6</b>类稳定答案</div>
+          <div><b>SSE</b>实时事件</div>
+        </div>
+      </div>
+
+      <!-- 右侧 4 个分支 -->
+      <div class="side right">
+        <article class="branch" style="--c:#6366f1">
+          <header>
+            <span class="dot"></span>
+            <h3>核心定位</h3>
+            <span class="tag">01</span>
+          </header>
+          <p class="summary">目标不是让某个模型赢，而是让结论经得起攻击。</p>
+          <ul class="leaves">
+            <li>每个主张都必须可被质询、可被证伪</li>
+            <li>证据强制分级：确认 / 疑似 / 推测</li>
+            <li>过程全量留痕，结论可审计、可复现</li>
+            <li>分歧不隐藏，单独记录并展示</li>
+          </ul>
+        </article>
+
+        <article class="branch" style="--c:#ec4899">
+          <header>
+            <span class="dot"></span>
+            <h3>三角色机制</h3>
+            <span class="tag">02</span>
+          </header>
+          <p class="summary">不同角色只做一件事，避免“自问自答”的伪辩论。</p>
+          <ul class="leaves">
+            <li><b>A 求解者</b>：给出首版方案、假设与可质询主张</li>
+            <li><b>B 质询者</b>：只找能让 A 结论翻转的证伪条件</li>
+            <li><b>C 深挖者</b>：质询 B 的盲区与二阶后果</li>
+            <li>A / B 轮流应答：<code>defend</code> / <code>concede</code> / <code>unresolved</code></li>
+          </ul>
+        </article>
+
+        <article class="branch" style="--c:#f59e0b">
+          <header>
+            <span class="dot"></span>
+            <h3>辩论流程</h3>
+            <span class="tag">03</span>
+          </header>
+          <p class="summary">每轮固定闭环，未收敛就带着修订进入下一轮。</p>
+          <ul class="leaves">
+            <li>A 首答：结论 + 假设 + 2~4 条主张</li>
+            <li>B 质询 A → A 逐条应答并修订</li>
+            <li>C 深挖 B → B 应答并修订</li>
+            <li>评估相似度、存活集与未决质询</li>
+            <li>收敛或达上限 → 生成稳定答案</li>
+          </ul>
+        </article>
+
+        <article class="branch" style="--c:#10b981">
+          <header>
+            <span class="dot"></span>
+            <h3>收敛判定</h3>
+            <span class="tag">04</span>
+          </header>
+          <p class="summary">不是“模型说完了”，而是数学上不再有新攻击。</p>
+          <ul class="leaves">
+            <li>结论文本相似度 ≥ <code>0.95</code></li>
+            <li>未回答质询构建攻击边，求 grounded extension</li>
+            <li>存活集 Jaccard 对比上一轮是否稳定</li>
+            <li>未决质询为 0 且存活集稳定 → 收敛</li>
+            <li>否则续轮；到上限标记“未收敛”</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span style="--c:#6366f1"><i></i>定位</span>
+      <span style="--c:#ec4899"><i></i>角色</span>
+      <span style="--c:#f59e0b"><i></i>流程</span>
+      <span style="--c:#10b981"><i></i>收敛</span>
+      <span style="--c:#0ea5e9"><i></i>答案</span>
+      <span style="--c:#8b5cf6"><i></i>架构</span>
+      <span style="--c:#f97316"><i></i>配置</span>
+      <span style="--c:#14b8a6"><i></i>使用</span>
+    </div>
+  </div>
+
+  <!-- ============ 01 三分钟上手 ============ -->
+  <section class="block">
+    <div class="block-head">
+      <span class="num">01</span>
+      <h2>三分钟上手</h2>
+      <p>从零到看见第一场辩论</p>
+    </div>
+    <div class="steps">
+      <div class="step" style="--c:#6366f1">
+        <div class="n">1</div>
+        <h3>启动服务</h3>
+        <p>在项目目录执行 <code>docker compose up -d --build</code>，等待 api 与 db 均为 healthy。</p>
+      </div>
+      <div class="step" style="--c:#ec4899">
+        <div class="n">2</div>
+        <h3>打开页面</h3>
+        <p>浏览器访问 <code>http://127.0.0.1:8000</code>，首页即辩论控制台。</p>
+      </div>
+      <div class="step" style="--c:#f59e0b">
+        <div class="n">3</div>
+        <h3>发起辩论</h3>
+        <p>输入问题，选择模型与轮数（真实模型建议 3–5 轮），点击开始。</p>
+      </div>
+      <div class="step" style="--c:#10b981">
+        <div class="n">4</div>
+        <h3>读结果</h3>
+        <p>左侧看实时事件流，右侧看结论、存活集、证据分级与轮次判定。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 02 配置与调用 ============ -->
+  <section class="block">
+    <div class="block-head">
+      <span class="num">02</span>
+      <h2>接入真实模型</h2>
+      <p>OpenAI 兼容协议，改环境变量即可</p>
+    </div>
+    <div class="two-col">
+      <div class="code-card">
+        <span class="label">.env</span>
+        <pre><span class="c"># 默认提供方：mock / openai</span>
+DEBATE_DEFAULT_PROVIDER=<span class="s">openai</span>
+
+<span class="c"># DeepSeek（也可换 OpenAI / vLLM / Ollama）</span>
+DEBATE_LLM_BASE_URL=<span class="s">https://api.deepseek.com/v1</span>
+DEBATE_LLM_API_KEY=<span class="s">sk-你的Key</span>
+DEBATE_LLM_MODEL=<span class="s">deepseek-flash</span>
+
+<span class="c"># 思考模型建议调大，避免 JSON 被截断</span>
+DEBATE_LLM_MAX_TOKENS=<span class="s">16384</span>
+DEBATE_LLM_TIMEOUT=<span class="s">120</span></pre>
+      </div>
+      <div class="code-card">
+        <span class="label">curl · 发起一次辩论</span>
+        <pre><span class="c"># 创建运行，拿到 run_id</span>
+curl -X POST http://127.0.0.1:8000/api/runs \
+  -H <span class="s">"Content-Type: application/json"</span> \
+  -d <span class="s">'{
+    "question": "是否值得把单体拆成微服务？",
+    "max_rounds": 3,
+    "provider": "openai"
+  }'</span>
+
+<span class="c"># 订阅实时事件（SSE）</span>
+curl -N http://127.0.0.1:8000/api/runs/<span class="k">&lt;run_id&gt;</span>/events</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 03 API 速查 ============ -->
+  <section class="block">
+    <div class="block-head">
+      <span class="num">03</span>
+      <h2>API 速查</h2>
+      <p>前后端与外部系统共用同一套接口</p>
+    </div>
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr><th>方法</th><th>路径</th><th>作用</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="pill post">POST</span></td><td><code>/api/runs</code></td><td>创建辩论运行，返回 <code>run_id</code>，后台异步执行</td></tr>
+          <tr><td><span class="pill get">GET</span></td><td><code>/api/runs</code></td><td>分页列出运行记录与状态</td></tr>
+          <tr><td><span class="pill get">GET</span></td><td><code>/api/runs/{id}</code></td><td>运行详情：结论、置信度、轮次、稳定答案、错误信息</td></tr>
+          <tr><td><span class="pill sse">SSE</span></td><td><code>/api/runs/{id}/events</code></td><td>实时事件流：质询、应答、修订、分歧、轮次判定</td></tr>
+          <tr><td><span class="pill get">GET</span></td><td><code>/api/runs/{id}/events/history</code></td><td>拉取全部历史事件（刷新页面后补全）</td></tr>
+          <tr><td><span class="pill get">GET</span></td><td><code>/api/meta</code></td><td>提供方可用状态、默认轮数、阈值、示例问题</td></tr>
+          <tr><td><span class="pill get">GET</span></td><td><code>/healthz</code></td><td>容器健康检查</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ 04 怎么读结果 ============ -->
+  <section class="block">
+    <div class="block-head">
+      <span class="num">04</span>
+      <h2>怎么读结果</h2>
+      <p>先看根节点状态，再看证据与未决质询</p>
+    </div>
+    <div class="read-grid">
+      <div class="read-card" style="--c:#10b981">
+        <h4>supported · 成立</h4>
+        <p>主张在攻击图中存活，且至少一条有 2 条以上证据，可视为确认结论。</p>
+      </div>
+      <div class="read-card" style="--c:#ef4444">
+        <h4>defeated · 被证伪</h4>
+        <p>关键主张被质询推翻且未修复，结论不成立，页面会给出被否决路径。</p>
+      </div>
+      <div class="read-card" style="--c:#f59e0b">
+        <h4>undecided · 未决</h4>
+        <p>质询成立但证据不足，需补充数据或实验；先别拿它做决策。</p>
+      </div>
+      <div class="read-card" style="--c:#0ea5e9">
+        <h4>open_questions · 待答</h4>
+        <p>达到轮数上限仍有质询未闭环，建议增加轮数或换更强模型重跑。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 05 使用建议 ============ -->
+  <section class="block">
+    <div class="block-head">
+      <span class="num">05</span>
+      <h2>使用建议</h2>
+      <p>让辩论产生真实信息增量</p>
+    </div>
+    <div class="table-card" style="padding: 20px 22px;">
+      <ul class="tips">
+        <li>演示调度与收敛逻辑时用 <code>mock</code>，秒级完成、可复现。</li>
+        <li>真实模型建议 3–5 轮；2 轮通常只是热身，容易停在“未收敛”。</li>
+        <li>问题里带上约束与判据，质询才会具体，结论才可执行。</li>
+        <li>看到“低置信度”不等于结论错，先看剩余未决质询与分歧项。</li>
+        <li>改模型只需改 <code>DEBATE_LLM_*</code> 后重启，代码零改动。</li>
+        <li>生产环境把 <code>.env</code> 排除在版本库外，并用密钥管理服务注入。</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    <span>AGON · 多 AI 辩论引擎 — 思维导图与使用指南</span>
+    <span>启动命令：<code>docker compose up -d --build</code> · 访问 <code>http://127.0.0.1:8000</code></span>
+  </footer>
+
+</div>
+
+<script>
+  (function () {
+    const mindmap = document.getElementById('mindmap');
+    const svg = document.getElementById('links');
+    const core = mindmap.querySelector('.core');
+    const branches = Array.from(mindmap.querySelectorAll('.branch'));
+    const NS = 'http://www.w3.org/2000/svg';
+
+    function clear() {
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+    }
+
+    function draw(animate) {
+      if (window.matchMedia('(max-width: 1080px)').matches) {
+        clear();
+        return;
+      }
+      const box = mindmap.getBoundingClientRect();
+      if (box.width === 0) return;
+      svg.setAttribute('viewBox', '0 0 ' + box.width + ' ' + box.height);
+      clear();
+
+      const coreRect = core.getBoundingClientRect();
+      const coreLeft = coreRect.left - box.left;
+      const coreRight = coreRect.right - box.left;
+      const coreCy = coreRect.top - box.top + coreRect.height / 2;
+
+      branches.forEach(function (branch, index) {
+        const r = branch.getBoundingClientRect();
+        const isLeft = branch.closest('.side').classList.contains('left');
+        const sx = isLeft ? coreLeft : coreRight;
+        const ex = isLeft ? r.right - box.left : r.left - box.left;
+        const ey = r.top - box.top + r.height / 2;
+        const dx = isLeft ? -Math.max(40, (sx - ex) * 0.55) : Math.max(40, (ex - sx) * 0.55);
+        const color = branch.style.getPropertyValue('--c').trim() || '#6366f1';
+
+        const d = 'M ' + sx + ' ' + coreCy +
+                  ' C ' + (sx + dx) + ' ' + coreCy + ', ' +
+                  (ex - dx) + ' ' + ey + ', ' + ex + ' ' + ey;
+
+        const glow = document.createElementNS(NS, 'path');
+        glow.setAttribute('d', d);
+        glow.setAttribute('fill', 'none');
+        glow.setAttribute('stroke', color);
+        glow.setAttribute('stroke-width', '8');
+        glow.setAttribute('stroke-opacity', '0.10');
+        glow.setAttribute('stroke-linecap', 'round');
+
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', color);
+        path.setAttribute('stroke-width', '2.4');
+        path.setAttribute('stroke-opacity', '0.72');
+        path.setAttribute('stroke-linecap', 'round');
+
+        const dot = document.createElementNS(NS, 'circle');
+        dot.setAttribute('cx', ex);
+        dot.setAttribute('cy', ey);
+        dot.setAttribute('r', '4');
+        dot.setAttribute('fill', color);
+        dot.setAttribute('opacity', '0.9');
+
+        svg.appendChild(glow);
+        svg.appendChild(path);
+        svg.appendChild(dot);
+
+        if (animate) {
+          const len = path.getTotalLength();
+          path.style.strokeDasharray = len;
+          path.style.strokeDashoffset = len;
+          path.style.transition = 'stroke-dashoffset 0.9s ease ' + (index * 0.06) + 's';
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              path.style.strokeDashoffset = '0';
+            });
+          });
+        }
+      });
+    }
+
+    let resizeTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () { draw(false); }, 120);
+    });
+
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function () { draw(true); });
+    } else {
+      window.addEventListener('load', function () { draw(true); });
+    }
+    draw(true);
+  })();
+</script>
+</body>
+</html>

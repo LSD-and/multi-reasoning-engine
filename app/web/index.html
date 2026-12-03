@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="AGON 多 AI 辩论引擎：求解、质询、修订、深挖、收敛，输出可审计的稳定答案。" />
+  <title>AGON · 多 AI 辩论引擎</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark">AG</span>
+      <span class="brand-text">
+        <strong>AGON</strong>
+        <small>多 AI 辩论引擎 / adversarial reasoning</small>
+      </span>
+    </a>
+    <div class="top-meta">
+      <span class="pill" id="envPill">DEV</span>
+      <span class="pill pill-live"><i></i>SSE 实时链路</span>
+      <a class="ghost-link" href="/docs" target="_blank" rel="noopener">API 文档 ↗</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- 左栏：发起 + 归档 -->
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-head">
+          <span class="eyebrow">01 / 发起</span>
+          <h2>设置辩论议题</h2>
+          <p class="panel-desc">问题越具体，质询越锋利。系统不会承诺“更正确”，只承诺“可证伪、可审计”。</p>
+        </div>
+
+        <label class="field">
+          <span>待解决问题</span>
+          <textarea id="question" rows="5" maxlength="4000"
+            placeholder="例如：把一个日活 10 万的单体服务拆成微服务，给出可落地的迁移方案。"></textarea>
+        </label>
+
+        <div class="samples" id="samples"></div>
+
+        <div class="row">
+          <label class="field">
+            <span>最大轮数</span>
+            <select id="rounds"></select>
+          </label>
+          <label class="field">
+            <span>模型引擎</span>
+            <select id="provider"></select>
+          </label>
+        </div>
+
+        <button id="submit" class="primary" type="button">
+          <span>启动辩论</span>
+          <em>→</em>
+        </button>
+        <p class="hint">A 求解 → B 质询 → A 修订 → C 深挖 → B 修订，循环至质询枯竭或达到轮数上限。</p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head compact">
+          <span class="eyebrow">02 / 归档</span>
+          <h2>历史运行</h2>
+        </div>
+        <div id="history" class="history">
+          <p class="empty">暂无运行</p>
+        </div>
+      </section>
+    </aside>
+
+    <!-- 右栏：现场 / 结果 -->
+    <section class="stage">
+      <section class="hero panel" id="hero">
+        <div class="hero-head">
+          <span class="eyebrow">AGON PROTOCOL · v1.0</span>
+          <h1>让结论先被<span class="accent">攻击</span>，<br />再被相信。</h1>
+          <p>
+            三个角色共享同一块黑板：求解者提出可证伪主张，质询者寻找翻转条件，
+            深挖者攻击质询本身的盲区。收敛后输出的不是“多数投票”，
+            而是<strong>在论证图中存活的答案</strong>与<strong>证据分级</strong>。
+          </p>
+        </div>
+
+        <div class="principle-grid">
+          <article class="principle">
+            <span class="principle-no">01</span>
+            <h3>证伪优先</h3>
+            <p>每条质询必须携带 <code>falsify_if</code>：若该条件成立，结论立即翻转。</p>
+          </article>
+          <article class="principle">
+            <span class="principle-no">02</span>
+            <h3>证据分级</h3>
+            <p>确认 / 疑似 / 推测三级标注，把“听起来对”与“有证据”分开。</p>
+          </article>
+          <article class="principle">
+            <span class="principle-no">03</span>
+            <h3>攻击存活集</h3>
+            <p>用 Dung grounded semantics 计算哪些主张在未决质询下仍然存活。</p>
+          </article>
+        </div>
+
+        <div class="pipeline">
+          <span>A · 求解</span><i></i>
+          <span>B · 质询</span><i></i>
+          <span>A · 修订</span><i></i>
+          <span>C · 深挖</span><i></i>
+          <span>B · 修订</span><i></i>
+          <span class="pipeline-end">收敛判定</span>
+        </div>
+
+        <div class="hero-foot">
+          <div><strong id="heroProviders">1</strong><span>可用引擎</span></div>
+          <div><strong id="heroRounds">2</strong><span>默认轮数</span></div>
+          <div><strong id="heroThreshold">0.95</strong><span>收敛阈值</span></div>
+        </div>
+      </section>
+
+      <section class="panel arena hidden" id="arena">
+        <div class="arena-head">
+          <div>
+            <span class="eyebrow">03 / 现场</span>
+            <h2 id="arenaTitle">辩论进行中</h2>
+          </div>
+          <div class="live-state" id="liveState"><i></i><span id="arenaState">PENDING</span></div>
+        </div>
+
+        <div class="roles">
+          <article class="role" data-role="A">
+            <header>
+              <span class="role-glyph">A</span>
+              <div><h3>求解者</h3><small>提出方案 · 接受修订</small></div>
+            </header>
+            <p class="role-line" data-line="A">等待议题输入……</p>
+          </article>
+          <article class="role" data-role="B">
+            <header>
+              <span class="role-glyph">B</span>
+              <div><h3>质询者</h3><small>寻找翻转条件 · 成本与证据</small></div>
+            </header>
+            <p class="role-line" data-line="B">待命：等待 A 的首版结论。</p>
+          </article>
+          <article class="role" data-role="C">
+            <header>
+              <span class="role-glyph">C</span>
+              <div><h3>深挖者</h3><small>攻击质询的盲区 · 二阶后果</small></div>
+            </header>
+            <p class="role-line" data-line="C">待命：等待 B 完成第一轮质询。</p>
+          </article>
+        </div>
+
+        <div class="live-metrics" id="liveMetrics">
+          <div><span>轮次</span><strong id="mRound">0 / 0</strong></div>
+          <div><span>新增质询</span><strong id="mRaised">0</strong></div>
+          <div><span>未决</span><strong id="mOpen">0</strong></div>
+          <div><span>结论相似度</span><strong id="mSimilarity">—</strong></div>
+          <div><span>存活主张</span><strong id="mSurvival">—</strong></div>
+        </div>
+      </section>
+
+      <section class="panel hidden" id="timelinePanel">
+        <div class="panel-head row-between compact">
+          <div>
+            <span class="eyebrow">04 / 事件流</span>
+            <h2>可审计链路</h2>
+          </div>
+          <span class="counter" id="eventCount">0 事件</span>
+        </div>
+        <div class="timeline" id="timeline">
+          <p class="empty">事件将在这里实时出现。</p>
+        </div>
+      </section>
+
+      <section class="hidden" id="resultPanel"></section>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <span>AGON · 多 AI 辩论引擎</span>
+    <span>证据分级 ≠ 事实保证；结论需外部校验。</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
