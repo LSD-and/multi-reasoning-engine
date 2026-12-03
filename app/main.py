@@ -96,7 +96,7 @@ settings = get_settings()
 app = FastAPI(
     title=settings.app_name,
     version=__version__,
-    description="多 AI 辩论引擎：求解 → 质询 → 修订 → 深挖 → 收敛，输出攻击存活集与证据分级。",
+    description="Multi 论证引擎：求解 → 质询 → 修订 → 深挖 → 收敛，输出攻击存活集与证据分级。",
     lifespan=lifespan,
 )
 

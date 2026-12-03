@@ -20,7 +20,7 @@ class RoleOutputError(RuntimeError):
 
 
 SYSTEM_BASE = (
-    "你是多 AI 辩论系统 AGON 中的角色。系统的目标不是让某个模型赢，"
+    "你是「Multi 论证引擎」中的角色。系统的目标不是让某个模型赢，"
     "而是产出一个可被证伪、可被审计、带有证据分级的结论。"
     "严禁空话、套话和无法验证的断言。只输出 JSON，不要 Markdown 代码块，不要额外解释。"
 )

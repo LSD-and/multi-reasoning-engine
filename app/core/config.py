@@ -16,7 +16,7 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    app_name: str = "AGON 多 AI 辩论引擎"
+    app_name: str = "Multi 论证引擎"
     env: str = "dev"
 
     # 默认 SQLite 单机可跑；compose 中覆盖为 PostgreSQL
