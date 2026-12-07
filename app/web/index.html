@@ -5,8 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Multi 论证引擎：求解、质询、修订、深挖、收敛，输出可审计的稳定答案。" />
   <title>Multi · 论证引擎</title>
-  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1" />
-  <script>try { document.documentElement.dataset.theme = localStorage.getItem("multi-theme") === "dark" ? "dark" : "light"; } catch (_) { document.documentElement.dataset.theme = "light"; }</script>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -14,93 +12,37 @@
 
   <header class="topbar">
     <a class="brand" href="/">
-      <span class="brand-mark" aria-label="Multi 论证引擎标志">
-        <svg class="brand-symbol" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-          <path class="brand-glyph" d="M10.5 30.5 20 10l9.5 20.5M15 23.6h10" />
-        </svg>
-      </span>
+      <span class="brand-mark">AG</span>
       <span class="brand-text">
         <strong>Multi</strong>
         <small>论证引擎 / adversarial reasoning</small>
       </span>
     </a>
     <div class="top-meta">
-      <span class="pill" id="envPill">工作台</span>
-      <button type="button" class="utility-btn" id="themeToggle" aria-label="切换主题">深色外观</button>
-      <button type="button" class="utility-btn" id="helpToggle" aria-expanded="false" aria-controls="hero">使用指南</button>
+      <span class="pill" id="envPill">DEV</span>
       <span class="pill pill-live"><i></i>SSE 实时链路</span>
       <a class="ghost-link" href="/docs" target="_blank" rel="noopener">API 文档 ↗</a>
-      <span class="user-chip" id="userChip"><i>A</i><span id="userName">已登录</span></span>
-      <button type="button" class="logout-btn" id="logoutBtn">退出</button>
     </div>
   </header>
 
   <main class="layout">
     <!-- 左栏：发起 + 归档 -->
     <aside class="sidebar">
-      <section class="panel composer" aria-label="创建论证任务">
-        <div class="composer-head">
+      <section class="panel">
         <div class="panel-head">
           <span class="eyebrow">01 / 发起</span>
-          <h2 id="panelTitle">设置辩论议题</h2>
-          <p class="panel-desc" id="panelDesc">问题越具体，质询越锋利。系统不会承诺“更正确”，只承诺“可证伪、可审计”。</p>
-        </div>
-
-        <div class="mode-switch" id="modeSwitch" role="group" aria-label="论证场景">
-          <button type="button" class="mode-btn is-active" data-mode="debate">
-            <strong>决策论证</strong><small>方案是否成立</small>
-          </button>
-          <button type="button" class="mode-btn" data-mode="paper">
-            <strong>论文论证</strong><small>中心论点与分论点</small>
-          </button>
-          <button type="button" class="mode-btn" data-mode="report">
-            <strong>报告补全</strong><small>模板填充与完整性审查</small>
-          </button>
-        </div>
-
-        </div>
-        <div class="composer-body">
-        <div id="templatePanel" class="hidden">
-          <label class="field">
-            <span>报告模板（必填）</span>
-            <input type="file" id="templateInput" accept=".txt,.md,.markdown,.docx,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp" />
-          </label>
-          <p class="hint">上传 DOCX 可保留原模板表格与样式；其他格式用于内容参考。图片和资料在后台处理。</p>
-          <div class="upload-list" id="templateStatus" aria-live="polite"></div>
+          <h2>设置辩论议题</h2>
+          <p class="panel-desc">问题越具体，质询越锋利。系统不会承诺“更正确”，只承诺“可证伪、可审计”。</p>
         </div>
 
         <label class="field">
-          <span id="questionLabel">待解决问题</span>
-          <textarea id="question" rows="8" maxlength="4000" aria-describedby="questionError qHint" aria-invalid="false"
-            placeholder="例如：我们团队只有 3 个后端，老板要求三个月内把单体服务拆成微服务，这个目标现实吗？"></textarea>
+          <span>待解决问题</span>
+          <textarea id="question" rows="5" maxlength="4000"
+            placeholder="例如：把一个日活 10 万的单体服务拆成微服务，给出可落地的迁移方案。"></textarea>
         </label>
-
-        <p class="field-error hidden" id="questionError" role="alert"></p>
-
-        <div class="ask-guide">
-          <div class="ask-guide-head">
-            <span>提问引导</span>
-            <small id="qHint">补充现状、目标、约束，质询会更有针对性。</small>
-          </div>
-          <div class="guide-chips" id="guideChips"></div>
-        </div>
-
-        <div class="upload-zone" id="uploadZone" tabindex="0" role="button" aria-label="上传参考资料">
-          <input type="file" id="fileInput" hidden multiple
-            accept=".txt,.md,.markdown,.csv,.tsv,.json,.log,.yaml,.yml,.xml,.html,.py,.js,.ts,.sql,.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.bmp" />
-          <span class="upload-glyph">＋</span>
-          <span class="upload-text">
-            <strong>拖拽或点击上传参考资料</strong>
-            <small id="uploadNote">txt / md / csv / json / pdf / docx / png / jpg / jpeg / webp / gif / bmp · 单文件 ≤ 2MB · 最多 5 个 · 图片需视觉模型，mock 未识别</small>
-          </span>
-        </div>
-        <div class="upload-list" id="uploadList"></div>
 
         <div class="samples" id="samples"></div>
 
-        </div>
-        <div class="composer-actions">
-        <p class="field-error hidden" id="formError" role="alert"></p>
         <div class="row">
           <label class="field">
             <span>最大轮数</span>
@@ -116,11 +58,10 @@
           <span>启动辩论</span>
           <em>→</em>
         </button>
-        <p class="hint">支持 Ctrl / ⌘ + Enter 启动 · 生成中可随时停止</p>
-        </div>
+        <p class="hint">A 求解 → B 质询 → A 修订 → C 深挖 → B 修订，循环至质询枯竭或达到轮数上限。</p>
       </section>
 
-      <section class="panel history-panel">
+      <section class="panel">
         <div class="panel-head compact">
           <span class="eyebrow">02 / 归档</span>
           <h2>历史运行</h2>
@@ -128,21 +69,12 @@
         <div id="history" class="history">
           <p class="empty">暂无运行</p>
         </div>
-        <button type="button" class="utility-btn history-more hidden" id="historyMore">查看更多</button>
       </section>
     </aside>
 
     <!-- 右栏：现场 / 结果 -->
     <section class="stage">
-      <section class="panel workspace-empty" id="workspaceEmpty">
-        <span class="eyebrow">MULTI / 工作空间</span>
-        <h1>把问题写清楚，<br />让推理经得起质询。</h1>
-        <p>从左侧开始决策论证、论文论证或报告补全。各角色的进度、证据和最终结果将在这里实时呈现。</p>
-        <div class="empty-steps"><span><b>01</b> 输入议题或模板</span><span><b>02</b> 多角色审查</span><span><b>03</b> 查看与下载结果</span></div>
-        <button type="button" class="utility-btn" id="emptyHelp">了解角色与流程 →</button>
-      </section>
-      <section class="hero panel hidden" id="hero" aria-label="使用指南">
-        <div class="guide-heading"><span class="eyebrow">使用指南</span><button type="button" class="utility-btn" id="closeHelp">收起指南</button></div>
+      <section class="hero panel" id="hero">
         <div class="hero-head">
           <span class="eyebrow">MULTI PROTOCOL · v1.0</span>
           <h1>让结论先被<span class="accent">攻击</span>，<br />再被相信。</h1>
@@ -193,11 +125,9 @@
             <span class="eyebrow">03 / 现场</span>
             <h2 id="arenaTitle">辩论进行中</h2>
           </div>
-          <div class="arena-controls"><div class="live-state" id="liveState"><i></i><span id="arenaState">PENDING</span></div><button type="button" id="stopRun" class="utility-btn danger-btn hidden">停止生成</button><button type="button" id="retryRun" class="utility-btn hidden">重新生成</button></div>
+          <div class="live-state" id="liveState"><i></i><span id="arenaState">PENDING</span></div>
         </div>
 
-        <p class="progress-copy hidden" id="runProgress" role="status" aria-live="polite">正在准备论证任务……</p>
-        <div class="loading-preview hidden" id="loadingPreview" aria-hidden="true"><i></i><i></i><i></i></div>
         <div class="roles">
           <article class="role" data-role="A">
             <header>

@@ -10,15 +10,13 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import and_, or_, update
 
 from app import __version__
-from app.api.auth import router as auth_router
 from app.api.routes import router
-from app.core.auth import current_username
-from app.core.config import Settings, get_settings
+from app.core.config import get_settings
 from app.core.db import Database
 from app.db.models import Run
 from app.schemas.debate import HealthOut
@@ -77,9 +75,6 @@ async def lifespan(app: FastAPI):
     app.state.settings = settings
     app.state.tasks = set()
 
-    if settings.auth_password == "multi":
-        logger.warning("正在使用默认登录密码，请通过 DEBATE_AUTH_PASSWORD 修改")
-
     janitor = asyncio.create_task(
         _janitor(db, settings.stale_run_seconds), name="stale-run-janitor"
     )
@@ -113,41 +108,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(auth_router)
 app.include_router(router)
 
 app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
-PUBLIC_API_PATHS = {"/api/auth/login", "/api/auth/me", "/api/auth/logout"}
 
-
-@app.middleware("http")
-async def auth_guard(request: Request, call_next):
-    path = request.url.path
-    if request.method != "OPTIONS" and path.startswith("/api"):
-        if path not in PUBLIC_API_PATHS:
-            settings_: Settings = getattr(request.app.state, "settings", settings)
-            if current_username(request, settings_) is None:
-                return JSONResponse(
-                    {"detail": "未登录或登录已过期"}, status_code=401
-                )
-    return await call_next(request)
-
-
-@app.get("/", include_in_schema=False, response_model=None)
-async def index(request: Request) -> FileResponse | RedirectResponse:
-    settings_ = getattr(request.app.state, "settings", settings)
-    if current_username(request, settings_) is None:
-        return RedirectResponse("/login", status_code=307)
+@app.get("/", include_in_schema=False)
+async def index() -> FileResponse:
     return FileResponse(WEB_DIR / "index.html")
-
-
-@app.get("/login", include_in_schema=False, response_model=None)
-async def login_page(request: Request) -> FileResponse | RedirectResponse:
-    settings_ = getattr(request.app.state, "settings", settings)
-    if current_username(request, settings_) is not None:
-        return RedirectResponse("/", status_code=307)
-    return FileResponse(WEB_DIR / "login.html")
 
 
 @app.get("/healthz", response_model=HealthOut, tags=["system"])

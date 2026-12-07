@@ -29,15 +29,6 @@ Multi 论证引擎的做法：
 
 ---
 
-### 报告模板补全与完整性审查
-
-1. 在首页选择「报告补全」，上传 Markdown、文本、Word（DOCX）或可抽取文本的 PDF 模板。
-2. 在「报告要求 / 已知信息」填写用途、时间范围和事实数据，并上传参考资料。
-3. 点击「补全并审查报告」：系统根据模板起草正文，多个角色质询章节覆盖、证据和缺失项，再生成定稿。
-4. 完成后查看逐章审查、完整度与待补充清单，下载 Markdown 或 Word；历史运行可重新打开下载。
-
-注意：模板按抽取后的文本章节结构处理，不保留原 Word 的复杂排版、页眉或图片。缺失事实必须标为待补充，完整度为模型审查意见而非事实保证。Mock 引擎仅演示流程；正式填报需配置真实模型并人工核验。
-
 ## 2. 架构
 
 ```
@@ -89,17 +80,6 @@ Multi 论证引擎的做法：
 | 5 | B 应答者 | 回答 C 的质询，必要时修订并登记分歧 |
 | 6 | 系统 | 计算相似度、攻击图、存活集，判断是否收敛 |
 
-### 论证场景
-
-| `mode` | 用途 | 角色关注点 |
-| --- | --- | --- |
-| `debate`（默认） | 决策论证：方案是否成立、如何落地 | 成本、可观测判据、失败路径、执行主体 |
-| `paper` | 论文论证：中心论点与分论点是否站得住 | 论据充分性、样本代表性、因果与相关、竞争性解释、文献缺口、外部效度 |
-
-论文论证模式不会直接生成论文正文，而是把 A/B/C 的对抗结果整理成论证骨架：
-中心论点、质询存活的分论点、反例与未决质询、前提假设与适用范围。
-网页端会在结果区额外渲染「论文论证结构」，API 详情可通过 `mode` 字段区分。
-
 收敛条件（满足其一）：
 
 - 本轮没有新质询、没有未决质询，且结论相似度 ≥ 0.90 →「质询枯竭 + 差分收敛」；
@@ -145,9 +125,6 @@ debate-engine/
 
 ## 4. 快速开始
 
-> 需要从零部署到服务器（配置项、HTTPS、备份、排障）请看
-> [部署指南](docs/DEPLOY.md)，本节只给最短路径。
-
 ### 4.1 本地运行（SQLite，零外部依赖）
 
 ```bash
@@ -159,23 +136,20 @@ cp .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 
-打开 <http://127.0.0.1:8000>，会跳转到登录页。
-默认账号 `admin`、密码 `multi`，请通过 `DEBATE_AUTH_USERNAME` / `DEBATE_AUTH_PASSWORD` 修改。
+打开 <http://127.0.0.1:8000>。
 
-命令行验证（先登录拿 Cookie）：
+命令行验证：
 
 ```bash
-curl -s -c /tmp/multi.cookies -X POST http://127.0.0.1:8000/api/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"multi"}'
+curl -s http://127.0.0.1:8000/healthz
 
-RUN_ID=$(curl -s -b /tmp/multi.cookies -X POST http://127.0.0.1:8000/api/runs \
+RUN_ID=$(curl -s -X POST http://127.0.0.1:8000/api/runs \
   -H 'Content-Type: application/json' \
   -d '{"question":"把一个日活 10 万的单体服务拆成微服务，给出可落地的迁移方案。","max_rounds":2,"provider":"mock"}' \
   | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
 
-curl -s -b /tmp/multi.cookies "http://127.0.0.1:8000/api/runs/$RUN_ID" | python3 -m json.tool
-curl -sN -b /tmp/multi.cookies "http://127.0.0.1:8000/api/runs/$RUN_ID/events"
+curl -s "http://127.0.0.1:8000/api/runs/$RUN_ID" | python3 -m json.tool
+curl -sN "http://127.0.0.1:8000/api/runs/$RUN_ID/events"
 ```
 
 ### 4.2 Docker Compose（API + PostgreSQL）
@@ -221,15 +195,6 @@ docker compose up --build -d
 | `DEBATE_CORS_ORIGINS` | `*` | 逗号分隔，`*` 表示全部 |
 | `DEBATE_SSE_POLL_INTERVAL` | `0.35` | SSE 从数据库轮询新事件的间隔 |
 | `DEBATE_STALE_RUN_SECONDS` | `300` | 无心跳超过该秒数才判定为残留任务 |
-| `DEBATE_UPLOAD_MAX_BYTES` | `2097152` | 单文件大小上限（2MB） |
-| `DEBATE_UPLOAD_MAX_CHARS` | `20000` | 单文件抽取字符上限 |
-| `DEBATE_REFERENCE_CHAR_LIMIT` | `12000` | 注入提示词的资料总字符上限 |
-| `DEBATE_MAX_ATTACHMENTS` | `5` | 单次运行最多附带的资料数量 |
-| `DEBATE_AUTH_USERNAME` | `admin` | 登录账号 |
-| `DEBATE_AUTH_PASSWORD` | `multi` | 登录密码，部署前请修改 |
-| `DEBATE_AUTH_SECRET` | 空 | Cookie 签名密钥；空则从密码派生 |
-| `DEBATE_AUTH_SESSION_DAYS` | `7` | 登录会话有效期（天） |
-| `DEBATE_AUTH_COOKIE_SECURE` | `false` | HTTPS 部署时设为 `true` |
 
 ---
 
@@ -238,11 +203,7 @@ docker compose up --build -d
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/healthz` | 健康检查（含数据库连通性） |
-| `POST` | `/api/auth/login` | 登录，成功后写入 HttpOnly 会话 Cookie |
-| `GET` | `/api/auth/me` | 当前登录身份 |
-| `POST` | `/api/auth/logout` | 退出并清除会话 |
-| `GET` | `/api/meta` | 引擎能力、轮数限制、示例问题、上传限制 |
-| `POST` | `/api/uploads` | 上传参考资料（`?name=文件名`，请求体为原始字节），返回抽取后的文本 |
+| `GET` | `/api/meta` | 引擎能力、轮数限制、示例问题 |
 | `POST` | `/api/runs` | 创建运行，立即返回 `202`，后台执行 |
 | `GET` | `/api/runs` | 历史运行（`?limit=20`） |
 | `GET` | `/api/runs/{id}` | 完整详情：结论、稳定答案、主张、质询、修订、轮次 |
@@ -250,32 +211,15 @@ docker compose up --build -d
 | `GET` | `/api/runs/{id}/events/history` | 事件历史（JSON，便于排查） |
 | `GET` | `/docs` | OpenAPI 文档 |
 
-### 上传参考资料
-
-`POST /api/uploads?name=架构说明.md`，请求体直接发送文件字节（单文件默认 ≤ 2MB）。
-服务端只抽取文本、不落盘，支持 txt / md / csv / json / log / yaml / html / 代码等文本格式，
-以及 PDF / DOCX（依赖 `pypdf`、`python-docx`）。响应中的 `text` 随创建运行一起提交。
-
 ### 创建运行
 
 ```json
 {
   "question": "是否应该重构核心结算系统？",
   "max_rounds": 2,
-  "provider": "mock",
-  "mode": "debate",
-  "attachments": [
-    {"name": "结算系统现状.md", "text": "抽取后的文本，总计默认不超过 12000 字……"}
-  ]
+  "provider": "mock"
 }
 ```
-
-`attachments` 会作为参考资料注入三个角色的提示词，求解者与质询者引用时需注明文件名；
-超过总字符上限的部分会被截断。运行详情与历史列表会返回 `attachments`（文件名与字数）。
-
-`mode` 取 `debate`（默认）或 `paper`；设为 `paper` 时三个角色切换为
-「论文论证构建者 / 同行评审 / 审稿人」视角，输出中心论点、分论点与反例，
-详情与列表都会返回该字段。
 
 ### 事件类型
 

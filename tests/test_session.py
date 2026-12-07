@@ -62,34 +62,6 @@ async def test_max_rounds_one_stops_early() -> None:
     assert outcome.confidence.startswith("低")
 
 
-async def test_paper_mode_builds_thesis_and_argument_chain() -> None:
-    events: list[tuple[str, dict[str, Any]]] = []
-
-    async def emit(
-        round_no: int | None,
-        actor: str,
-        kind: str,
-        content: str,
-        payload: dict[str, Any],
-    ) -> None:
-        events.append((kind, payload))
-
-    outcome = await run_debate_session(
-        question="社区团购对本地零售业态的影响是什么？",
-        provider=MockProvider(),
-        max_rounds=2,
-        threshold=0.95,
-        emit=emit,
-        mode="paper",
-    )
-
-    assert outcome.stable["root_status"] == "supported"
-    assert "中心论点" in outcome.blackboard.conclusion
-    assert len(outcome.blackboard.claims) == 3
-    started = next(payload for kind, payload in events if kind == "run_started")
-    assert started["mode"] == "paper"
-
-
 def test_parse_json_object_handles_code_fence() -> None:
     raw = '```json\n{"questions": []}\n```'
     assert parse_json_object(raw) == {"questions": []}

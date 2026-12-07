@@ -6,7 +6,6 @@ RunExecutor 负责把会话过程写成事件，并在结束时持久化完整�
 
 from __future__ import annotations
 
-import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -32,39 +31,13 @@ from app.debate.convergence import (
     evaluate_convergence,
     judge_confidence,
 )
-from app.debate.roles import Critic, Finalizer, Responder, Solver
-from app.debate.types import Attachment, DebateOutcome, RoundRecord
+from app.debate.roles import Critic, Responder, Solver
+from app.debate.types import DebateOutcome, RoundRecord
 from app.providers.base import LLMProvider, build_provider
 
 EmitFn = Callable[
     [int | None, str, str, str, dict[str, Any]], Awaitable[None]
 ]
-
-
-def _load_template(name: str | None, text: str | None) -> Attachment | None:
-    clean_name = (name or "").strip()
-    clean_text = (text or "").strip()
-    if not clean_name or not clean_text:
-        return None
-    return Attachment(name=clean_name[:120], text=clean_text)
-
-
-def _load_attachments(raw: str | None) -> list[Attachment]:
-    if not raw:
-        return []
-    try:
-        items = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
-        return []
-    result: list[Attachment] = []
-    for item in items if isinstance(items, list) else []:
-        if not isinstance(item, dict):
-            continue
-        name = str(item.get("name") or "").strip()
-        text = str(item.get("text") or "").strip()
-        if name and text:
-            result.append(Attachment(name=name[:120], text=text))
-    return result
 
 
 async def run_debate_session(
@@ -74,40 +47,20 @@ async def run_debate_session(
     max_rounds: int,
     threshold: float = 0.95,
     emit: EmitFn,
-    attachments: list[Attachment] | None = None,
-    template: Attachment | None = None,
-    mode: str = "debate",
-    template_data: str | None = None,
 ) -> DebateOutcome:
-    blackboard = Blackboard(
-        question=question,
-        attachments=list(attachments or []),
-        template=template,
-    )
-    if mode == "report" and template_data:
-        from app.core.report import template_slots
-
-        blackboard.template_slots = template_slots(template_data)
-    solver = Solver(mode)
-    critic_b = Critic("B", "A", mode=mode)
-    critic_c = Critic("C", "B", mode=mode)
-    responder_a = Responder("A", mode=mode)
-    responder_b = Responder("B", mode=mode)
-    label = {"paper": "论文论证", "report": "报告补全"}.get(mode, "辩论")
+    blackboard = Blackboard(question=question)
+    solver = Solver()
+    critic_b = Critic("B", "A")
+    critic_c = Critic("C", "B")
+    responder_a = Responder("A")
+    responder_b = Responder("B")
 
     await emit(
         0,
         "system",
         "run_started",
-        f"{label}开始：{question}",
-        {
-            "question": question,
-            "max_rounds": max_rounds,
-            "provider": provider.name,
-            "attachments": [item.name for item in blackboard.attachments],
-            "template": template.name if template else None,
-            "mode": mode,
-        },
+        f"辩论开始：{question}",
+        {"question": question, "max_rounds": max_rounds, "provider": provider.name},
     )
 
     await solver.solve(provider, blackboard)
@@ -227,22 +180,6 @@ async def run_debate_session(
             convergence = result.reason
             break
 
-    if mode == "report":
-        finalizer = Finalizer()
-        report_meta = await finalizer.finalize(provider, blackboard)
-        await emit(
-            len(rounds),
-            "system",
-            "report_ready",
-            f"报告已生成：完整度 {report_meta.get('completeness', 0)}%",
-            {
-                "template_name": template.name if template else None,
-                "completeness": report_meta.get("completeness", 0),
-                "sections": report_meta.get("sections", []),
-                "missing": report_meta.get("missing", []),
-            },
-        )
-
     stable = build_stable_answer(blackboard)
     confidence = judge_confidence(convergence, stable)
     convergence = convergence or "未收敛（达到轮数上限）"
@@ -255,21 +192,18 @@ async def run_debate_session(
         stable=stable,
     )
 
-    completed_payload: dict[str, Any] = {
-        "conclusion": blackboard.conclusion,
-        "confidence": confidence,
-        "convergence": convergence,
-        "rounds": len(rounds),
-        "stable": stable,
-    }
-    if mode == "report":
-        completed_payload["report"] = blackboard.report_meta
     await emit(
         len(rounds),
         "system",
         "run_completed",
         blackboard.conclusion,
-        completed_payload,
+        {
+            "conclusion": blackboard.conclusion,
+            "confidence": confidence,
+            "convergence": convergence,
+            "rounds": len(rounds),
+            "stable": stable,
+        },
     )
     return outcome
 
@@ -400,13 +334,6 @@ class RunExecutor:
                 question = run.question
                 max_rounds = run.max_rounds
                 provider_name = run.provider
-                attachments = _load_attachments(run.attachments_json)
-                template = _load_template(
-                    getattr(run, "template_name", None),
-                    getattr(run, "template_text", None),
-                )
-                mode = getattr(run, "mode", "debate") or "debate"
-                template_data = run.template_data
 
             provider = build_provider(provider_name, self.settings)
             outcome = await run_debate_session(
@@ -415,18 +342,11 @@ class RunExecutor:
                 max_rounds=max_rounds,
                 threshold=self.settings.convergence_threshold,
                 emit=self._emit,
-                attachments=attachments,
-                template=template,
-                mode=mode,
-                template_data=template_data,
             )
 
             async with self.session_factory() as session:
                 await self._persist(session, outcome)
                 await session.commit()
-        except asyncio.CancelledError:
-            await self._cancel()
-            raise
         except Exception as exc:  # noqa: BLE001 - 后台任务必须兜底
             await self._fail(exc)
         finally:
@@ -483,12 +403,6 @@ class RunExecutor:
         run.confidence = outcome.confidence
         run.convergence_reason = outcome.convergence[:255]
         run.stable_json = json.dumps(stable, ensure_ascii=False)
-        run.report_md = blackboard.report_md or None
-        run.report_json = (
-            json.dumps(blackboard.report_meta, ensure_ascii=False)
-            if blackboard.report_meta
-            else None
-        )
         run.finished_at = utcnow()
         run.error = None
 
@@ -579,18 +493,6 @@ class RunExecutor:
                     reason=record.reason,
                 )
             )
-
-    async def _cancel(self) -> None:
-        try:
-            async with self.session_factory() as session:
-                run = await session.get(Run, self.run_id)
-                if run is not None and run.status in ("pending", "running"):
-                    run.status = "cancelled"
-                    run.finished_at = utcnow()
-                    await session.commit()
-            await self._emit(0, "system", "run_cancelled", "运行已取消", {})
-        except Exception:  # noqa: BLE001 - 取消兜底不能再抛
-            pass
 
     async def _fail(self, exc: Exception) -> None:
         message = f"{type(exc).__name__}: {exc}"[:2000]
