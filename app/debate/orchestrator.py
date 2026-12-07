@@ -72,7 +72,7 @@ async def run_debate_session(
     question: str,
     provider: LLMProvider,
     max_rounds: int,
-    threshold: float = 0.95,
+    threshold: float = 0.8,
     emit: EmitFn,
     attachments: list[Attachment] | None = None,
     template: Attachment | None = None,
@@ -139,44 +139,54 @@ async def run_debate_session(
             {"round": round_no},
         )
         prev_conclusion = blackboard.conclusion
+        warning_mark = len(blackboard.warnings)
 
-        # --- B 质询 A ---
+        # --- B 质询 A（新质询 + 历史未决质询重问） ---
         questions_b = await critic_b.critique(provider, blackboard, round_no)
         await _emit_questions(emit, round_no, critic_b.actor, questions_b)
+        retry_b = _retry_questions(blackboard, actor=critic_b.actor)
+        await _emit_retry(emit, round_no, retry_b)
+        batch_b = questions_b + retry_b
         revision_mark = len(blackboard.revisions)
         divergence_mark = len(blackboard.divergences)
         reject_mark = len(blackboard.rejected)
-        if questions_b:
-            await responder_a.respond(provider, blackboard, questions_b, round_no)
+        if batch_b:
+            await responder_a.respond(provider, blackboard, batch_b, round_no)
         await _emit_delta(
             emit,
             round_no,
             "A",
             blackboard,
-            questions_b,
+            batch_b,
             revision_mark,
             divergence_mark,
             reject_mark,
         )
 
-        # --- C 深挖 B ---
+        # --- C 深挖 B（新质询 + 历史未决质询重问） ---
         questions_c = await critic_c.critique(provider, blackboard, round_no)
         await _emit_questions(emit, round_no, critic_c.actor, questions_c)
+        retry_c = _retry_questions(blackboard, actor=critic_c.actor)
+        await _emit_retry(emit, round_no, retry_c)
+        batch_c = questions_c + retry_c
         revision_mark = len(blackboard.revisions)
         divergence_mark = len(blackboard.divergences)
         reject_mark = len(blackboard.rejected)
-        if questions_c:
-            await responder_b.respond(provider, blackboard, questions_c, round_no)
+        if batch_c:
+            await responder_b.respond(provider, blackboard, batch_c, round_no)
         await _emit_delta(
             emit,
             round_no,
             "B",
             blackboard,
-            questions_c,
+            batch_c,
             revision_mark,
             divergence_mark,
             reject_mark,
         )
+
+        for message in blackboard.warnings[warning_mark:]:
+            await emit(round_no, "system", "warning", message, {"warning": message})
 
         raised = len(questions_b) + len(questions_c)
         result = evaluate_convergence(
@@ -277,6 +287,36 @@ async def run_debate_session(
 # ---------------------------------------------------------------------------
 # 事件辅助
 # ---------------------------------------------------------------------------
+
+def _retry_questions(
+    blackboard: Blackboard, *, actor: str, limit: int = 2
+) -> list:
+    """未决 / 已接受但未修订的质询，在后续轮次重问，最多尝试 3 次。"""
+    candidates = [
+        question
+        for question in blackboard.questions
+        if question.by == actor
+        and question.status in ("unresolved", "conceded")
+        and question.attempts < 3
+    ]
+    return candidates[:limit]
+
+
+async def _emit_retry(emit: EmitFn, round_no: int, questions: list) -> None:
+    for question in questions:
+        await emit(
+            round_no,
+            question.by,
+            "retry",
+            f"重问 {question.key} {question.text}",
+            {
+                "question_id": question.key,
+                "text": question.text,
+                "severity": question.severity,
+                "attempts": question.attempts,
+            },
+        )
+
 
 async def _emit_questions(
     emit: EmitFn, round_no: int, actor: str, questions: list

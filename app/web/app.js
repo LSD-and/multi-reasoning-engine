@@ -28,6 +28,8 @@
     divergence: "分歧",
     reject: "否决",
     round_evaluated: "判定",
+    retry: "重问",
+    warning: "提示",
     report_ready: "报告定稿",
     run_completed: "收敛",
     run_failed: "失败",

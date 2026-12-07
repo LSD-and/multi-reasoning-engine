@@ -618,7 +618,7 @@
             <li><code>openai</code>：兼容 DeepSeek / vLLM / Ollama</li>
             <li>默认模型 <code>deepseek-flash</code>（可替换）</li>
             <li>最大输出 <code>16384</code> tokens（含思考 token）</li>
-            <li>收敛阈值 <code>0.95</code>，默认 2 轮、上限 5 轮</li>
+            <li>收敛阈值 <code>0.80</code>，默认 2 轮、上限 5 轮</li>
             <li>SSE 轮询 <code>0.35s</code>，残留判定 <code>300s</code></li>
           </ul>
         </article>
@@ -710,7 +710,7 @@
           </header>
           <p class="summary">不是“模型说完了”，而是数学上不再有新攻击。</p>
           <ul class="leaves">
-            <li>结论文本相似度 ≥ <code>0.95</code></li>
+            <li>结论文本相似度 ≥ <code>0.80</code></li>
             <li>未回答质询构建攻击边，求 grounded extension</li>
             <li>存活集 Jaccard 对比上一轮是否稳定</li>
             <li>未决质询为 0 且存活集稳定 → 收敛</li>

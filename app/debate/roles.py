@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from app.debate.blackboard import Blackboard
+from app.debate.convergence import text_similarity
 from app.debate.types import Question
 from app.providers.base import LLMProvider
 
@@ -222,6 +223,7 @@ class Solver:
 
         if not blackboard.claims:
             raise RoleOutputError("求解者返回的主张为空")
+        blackboard.conclusion_support = list(blackboard.claim_keys)
 
 
 # ---------------------------------------------------------------------------
@@ -372,7 +374,10 @@ class Critic:
         if not isinstance(items, list):
             raise RoleOutputError("质询者未返回 questions 列表")
 
-        existing = {question.text.strip() for question in blackboard.questions}
+        if len(items) > 2:
+            blackboard.add_warning(
+                f"{self.actor} 第 {round_no} 轮返回 {len(items)} 条质询，已保留前 2 条"
+            )
         created: list[Question] = []
 
         for item in items[:2]:
@@ -380,11 +385,25 @@ class Critic:
                 continue
             text = str(item.get("text") or "").strip()
             falsify_if = str(item.get("falsify_if") or "").strip()
-            if not text or not falsify_if or text in existing:
+            if not text or not falsify_if:
+                continue
+            # 语义去重：模型换个说法重复提问也视为重复
+            if any(
+                text_similarity(text, question.text) >= 0.8
+                for question in blackboard.questions
+            ):
                 continue
             claim_ref = item.get("claim_ref")
             if not isinstance(claim_ref, str) or blackboard.get_claim(claim_ref) is None:
                 claim_ref = None
+            if claim_ref and sum(
+                1 for question in blackboard.questions if question.claim_ref == claim_ref
+            ) >= 3:
+                blackboard.add_warning(
+                    f"主张 {claim_ref} 的质询已达上限，已跳过一条新质询"
+                )
+                continue
+            severity = str(item.get("severity") or "medium").lower()
             created.append(
                 blackboard.add_question(
                     by=self.actor,
@@ -393,9 +412,9 @@ class Critic:
                     falsify_if=falsify_if,
                     claim_ref=claim_ref,
                     round_no=round_no,
+                    severity=severity,
                 )
             )
-            existing.add(text)
         return created
 
 
@@ -419,11 +438,15 @@ class Responder:
                 "\n输出 JSON："
                 '{"answers": [{"question_id": "Q1", "answer": "回答", '
                 '"verdict": "defend|concede|unresolved", '
-                '"revision": {"claim_ref": "C1", "change": "会补什么", "why": "为什么"} }], '
-                '"conclusion": "若补全口径变化，给出新的完整性概述；否则省略", '
+                '"revision": {"claim_ref": "C1", "change": "改了什么", "why": "为什么", '
+                '"new_text": "改写后的完整主张；接受质询时必须给出"} }], '
+                '"conclusion": "若完整性结论变化，给出新的完整性概述；否则省略", '
+                '"conclusion_supports": ["C1"], '
                 '"rejected_options": [{"option": "被否决的写法", "reason": "理由"}], '
                 '"divergences": [{"point": "分歧点", "a_view": "A 主张", "b_view": "B 主张"}]}'
                 "\n不得漏答任何质询，也不得编造资料中不存在的数据。"
+                "\nrevision 只是修订记录，不会计入证据；verdict=concede 时必须用 new_text 给出改写后的主张，"
+                "否则该质询会继续攻击原主张。"
             )
         if self.mode == "paper":
             return (
@@ -435,11 +458,15 @@ class Responder:
                 "\n输出 JSON："
                 '{"answers": [{"question_id": "Q1", "answer": "回答", '
                 '"verdict": "defend|concede|unresolved", '
-                '"revision": {"claim_ref": "C1", "change": "改了什么", "why": "为什么"} }], '
+                '"revision": {"claim_ref": "C1", "change": "改了什么", "why": "为什么", '
+                '"new_text": "改写后的完整主张；接受质询时必须给出"} }], '
                 '"conclusion": "若中心论点变化，给出完整新结论；否则省略", '
+                '"conclusion_supports": ["C1"], '
                 '"rejected_options": [{"option": "被否决的论证路径", "reason": "理由"}], '
                 '"divergences": [{"point": "分歧点", "a_view": "A 主张", "b_view": "B 主张"}]}'
                 "\n不得漏答任何质询。"
+                "\nrevision 只是修订记录，不会计入证据；verdict=concede 时必须用 new_text 给出改写后的主张，"
+                "否则该质询会继续攻击原主张。"
             )
         return (
             SYSTEM_BASE
@@ -450,11 +477,15 @@ class Responder:
             "\n输出 JSON："
             '{"answers": [{"question_id": "Q1", "answer": "回答", '
             '"verdict": "defend|concede|unresolved", '
-            '"revision": {"claim_ref": "C1", "change": "改了什么", "why": "为什么"} }], '
+            '"revision": {"claim_ref": "C1", "change": "改了什么", "why": "为什么", '
+            '"new_text": "改写后的完整主张；接受质询时必须给出"} }], '
             '"conclusion": "若结论变化，给出完整新结论；否则省略", '
+            '"conclusion_supports": ["C1"], '
             '"rejected_options": [{"option": "被否决的方案", "reason": "理由"}], '
             '"divergences": [{"point": "分歧点", "a_view": "A 主张", "b_view": "B 主张"}]}'
             "\n不得漏答任何质询。"
+            "\nrevision 只是修订记录，不会计入证据；verdict=concede 时必须用 new_text 给出改写后的主张，"
+            "否则该质询会继续攻击原主张。"
         )
 
     def _user(self, blackboard: Blackboard, questions: list[Question]) -> str:
@@ -518,6 +549,11 @@ class Responder:
             raise RoleOutputError("应答者未返回 answers 列表")
 
         by_key = {question.key: question for question in questions}
+        if len(answers) < len(questions):
+            blackboard.add_warning(
+                f"{self.actor} 第 {round_no} 轮漏答 "
+                f"{len(questions) - len(answers)} 条质询，未答项保持未决"
+            )
         for item in answers[:8]:
             if not isinstance(item, dict):
                 continue
@@ -538,20 +574,33 @@ class Responder:
                 claim_ref = revision.get("claim_ref")
                 change = str(revision.get("change") or "").strip()
                 why = str(revision.get("why") or "").strip()
-                if isinstance(claim_ref, str) and change:
-                    evidence = f"{change}（{why}）" if why else change
-                    if blackboard.add_evidence(claim_ref, evidence):
-                        blackboard.add_revision(
-                            round_no=round_no,
-                            actor=self.actor,
-                            claim_ref=claim_ref,
-                            change=change,
-                            why=why,
-                        )
+                new_text = str(revision.get("new_text") or "").strip()
+                if isinstance(claim_ref, str) and (change or new_text):
+                    # 修订必须改写主张，或至少留下修订记录；修订说明不会计入证据。
+                    updated = blackboard.update_claim_text(claim_ref, new_text)
+                    if updated and verdict == "concede":
+                        # 接受质询并给出改写：原质询对改写后的主张不再成立。
+                        blackboard.resolve_question(question)
+                    blackboard.add_revision(
+                        round_no=round_no,
+                        actor=self.actor,
+                        claim_ref=claim_ref,
+                        change=change or new_text,
+                        why=why,
+                    )
 
         conclusion = data.get("conclusion")
         if isinstance(conclusion, str) and conclusion.strip():
             blackboard.conclusion = conclusion.strip()
+            supports = data.get("conclusion_supports")
+            if isinstance(supports, list):
+                valid = [
+                    key
+                    for key in supports
+                    if isinstance(key, str) and blackboard.get_claim(key) is not None
+                ]
+                if valid:
+                    blackboard.conclusion_support = valid
 
         for item in data.get("rejected_options") or []:
             if not isinstance(item, dict):

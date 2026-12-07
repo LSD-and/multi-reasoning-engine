@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     default_provider: str = "mock"
     max_rounds_default: int = 2
     max_rounds_limit: int = 5
-    convergence_threshold: float = 0.95
+    convergence_threshold: float = 0.8
 
     llm_base_url: str = ""
     llm_api_key: str = ""

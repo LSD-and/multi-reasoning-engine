@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from app.debate.blackboard import Blackboard
+from app.debate.types import Attachment
 from app.debate.convergence import (
     build_attack_graph,
     build_stable_answer,
@@ -100,10 +101,21 @@ def test_convergence_stops_at_max_rounds():
 
 
 def test_stable_answer_grades_and_defeats():
-    board = Blackboard(question="测试问题")
-    confirmed = board.add_claim("有两条证据的主张", ["证据一", "证据二"])
-    suspected = board.add_claim("只有一条证据的主张", ["证据一"])
-    defeated = board.add_claim("被未决质询攻击的主张", ["证据一"])
+    board = Blackboard(
+        question="测试问题",
+        attachments=[
+            Attachment(
+                name="资料.md",
+                text="迁移成本可由试点收益覆盖，运维成本按月核算，并由独立复核人确认。",
+            )
+        ],
+    )
+    confirmed = board.add_claim(
+        "有两条可核验证据的主张",
+        ["迁移成本可由试点收益覆盖", "运维成本按月核算"],
+    )
+    suspected = board.add_claim("只有一条证据的主张", ["迁移成本可由试点收益覆盖"])
+    defeated = board.add_claim("被未决质询攻击的主张", ["迁移成本可由试点收益覆盖"])
     board.add_question(
         by="B",
         target="A",
@@ -137,3 +149,83 @@ def test_judge_confidence_levels():
         "divergences": [],
     }
     assert judge_confidence("达到最大轮数上限（2 轮）", stable_with_issues).startswith("低")
+
+
+def test_unverified_evidence_cannot_be_confirmed():
+    """模型自述的证据无法在资料中核验时，最高只能是「疑似」。"""
+    board = Blackboard(question="测试问题")
+    board.add_claim("有两条模型自述证据的主张", ["模型自述证据甲", "模型自述证据乙"])
+
+    stable = build_stable_answer(board)
+    view = stable["supported"][0]
+    assert view["verified_count"] == 0
+    assert view["grade"] == "疑似"
+    assert stable["evidence_summary"]["confirmed"] == 0
+
+
+def test_concede_without_revision_keeps_attack():
+    """接受质询但未改写主张，攻击边保留，主张应被判 defeated。"""
+    board = Blackboard(question="测试问题")
+    claim = board.add_claim("原主张", ["模型自述证据"])
+    question = board.add_question(
+        by="B",
+        target="A",
+        text="成本是否可以被覆盖？",
+        falsify_if="若成本无法覆盖则不成立",
+        claim_ref=claim.key,
+    )
+    board.answer(question, "接受，后续补充", "concede")
+
+    _, attacks = build_attack_graph(board)
+    assert (question.key, claim.key) in attacks
+    stable = build_stable_answer(board)
+    assert claim.key in {item["key"] for item in stable["defeated"]}
+
+
+def test_concede_with_rewrite_resolves_question():
+    board = Blackboard(question="测试问题")
+    claim = board.add_claim("原主张", ["模型自述证据"])
+    question = board.add_question(
+        by="B",
+        target="A",
+        text="成本是否可以被覆盖？",
+        falsify_if="若成本无法覆盖则不成立",
+        claim_ref=claim.key,
+    )
+    board.answer(question, "接受并修订", "concede")
+    board.update_claim_text(claim.key, "修订后主张：先小规模试点并设定成本上限")
+    board.resolve_question(question)
+
+    _, attacks = build_attack_graph(board)
+    assert attacks == set()
+    stable = build_stable_answer(board)
+    assert claim.key in {item["key"] for item in stable["supported"]}
+
+
+def test_low_severity_question_is_residual_not_lethal():
+    board = Blackboard(question="测试问题")
+    board.add_claim("主张", ["模型自述证据"])
+    board.add_question(
+        by="B",
+        target="A",
+        text="是否有长期维护成本的担忧？",
+        falsify_if="若维护成本持续上升则需重估",
+        severity="low",
+    )
+    board.conclusion = "稳定结论"
+
+    _, attacks = build_attack_graph(board)
+    assert attacks == set()
+
+    result = evaluate_convergence(
+        prev_conclusion="稳定结论",
+        conclusion="稳定结论",
+        blackboard=board,
+        raised_count=0,
+        round_no=1,
+        max_rounds=2,
+        threshold=0.8,
+    )
+    assert result.open_count == 0
+    assert result.low_open_count == 1
+    assert result.converged is True

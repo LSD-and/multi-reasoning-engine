@@ -302,6 +302,15 @@ class MockProvider(LLMProvider):
         paper = mode == "paper"
         report = mode == "report"
 
+        claim_texts = {
+            str(item.get("key")): str(item.get("text") or "")
+            for item in (context.get("claims") or [])
+        }
+
+        def revised_text(ref: Any, suffix: str) -> str:
+            base = claim_texts.get(str(ref or ""), "").strip() or "该主张"
+            return f"{base}（{suffix}）"
+
         answers: list[dict[str, Any]] = []
         for question in questions:
             qid = str(question.get("key"))
@@ -322,6 +331,9 @@ class MockProvider(LLMProvider):
                                 "claim_ref": claim_ref,
                                 "change": "补充章节依据并保留待补充标记",
                                 "why": "让报告完整度与资料覆盖范围一致",
+                                "new_text": revised_text(
+                                    claim_ref, "已补充资料依据并保留待补充标记"
+                                ),
                             }
                             if claim_ref
                             else None
@@ -384,6 +396,9 @@ class MockProvider(LLMProvider):
                                 "claim_ref": claim_ref,
                                 "change": "补充文献对比与增量边界",
                                 "why": "避免把既有结论重复包装为新发现",
+                                "new_text": revised_text(
+                                    claim_ref, "已限定文献增量与样本边界"
+                                ),
                             }
                             if claim_ref
                             else None
@@ -404,6 +419,9 @@ class MockProvider(LLMProvider):
                                 "claim_ref": claim_ref,
                                 "change": "增加回滚责任人与触发流程",
                                 "why": "避免异常时无人决策、方案惯性推进",
+                                "new_text": revised_text(
+                                    claim_ref, "并预先指定唯一回滚责任人与触发流程"
+                                ),
                             }
                             if claim_ref
                             else None

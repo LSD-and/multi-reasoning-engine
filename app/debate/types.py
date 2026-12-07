@@ -27,10 +27,13 @@ class Question:
     text: str
     falsify_if: str
     claim_ref: str | None = None
-    status: str = "open"  # open / answered / unresolved
+    # open / answered / conceded / revised / unresolved
+    status: str = "open"
     answer: str | None = None
     verdict: str | None = None
     round_no: int = 0
+    severity: str = "medium"  # high / medium / low
+    attempts: int = 0
 
 
 @dataclass

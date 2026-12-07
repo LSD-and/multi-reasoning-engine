@@ -134,7 +134,10 @@ class StableClaim(BaseModel):
     key: str
     text: str
     evidence: list[str] = Field(default_factory=list)
+    verified: list[bool] = Field(default_factory=list)
+    verified_count: int = 0
     grade: str = "推测"
+    round_no: int = 0
 
 
 class OpenQuestionOut(BaseModel):
@@ -146,6 +149,8 @@ class OpenQuestionOut(BaseModel):
     falsify_if: str = ""
     claim_ref: str | None = None
     status: str = "open"
+    severity: str = "medium"
+    blocking: bool = True
 
 
 class StableOut(BaseModel):
@@ -156,6 +161,8 @@ class StableOut(BaseModel):
     defeated: list[StableClaim] = Field(default_factory=list)
     undecided: list[StableClaim] = Field(default_factory=list)
     open_questions: list[OpenQuestionOut] = Field(default_factory=list)
+    conclusion_support: list[str] = Field(default_factory=list)
+    conclusion_backed: bool | None = None
     divergences: list[DivergenceOut] = Field(default_factory=list)
     rejected_options: list[RejectedOut] = Field(default_factory=list)
     evidence_summary: dict[str, int] = Field(default_factory=dict)
