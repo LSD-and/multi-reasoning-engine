@@ -128,10 +128,11 @@ class Blackboard:
         return [question for question in self.questions if question.status == "open"]
 
     def unresolved_questions(self) -> list[Question]:
+        # conceded = 接受了质询但还没改写主张，攻击仍然有效，必须算作未解决。
         return [
             question
             for question in self.questions
-            if question.status in ("open", "unresolved")
+            if question.status in ("open", "unresolved", "conceded")
         ]
 
     # --- 修订 / 分歧 / 否决 ---

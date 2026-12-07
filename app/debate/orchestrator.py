@@ -128,7 +128,7 @@ async def run_debate_session(
 
     rounds: list[RoundRecord] = []
     convergence: str | None = None
-    prev_in = set(blackboard.claim_keys)
+    prev_in: set[str] | None = None
 
     for round_no in range(1, max_rounds + 1):
         await emit(
@@ -224,6 +224,7 @@ async def run_debate_session(
                 "similarity": result.similarity,
                 "raised": raised,
                 "open": result.open_count,
+                "low_open": result.low_open_count,
                 "in_set": result.in_set,
                 "out_set": result.out_set,
                 "undecided": result.undecided,

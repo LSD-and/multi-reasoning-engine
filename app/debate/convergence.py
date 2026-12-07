@@ -139,7 +139,7 @@ def evaluate_convergence(
     round_no: int,
     max_rounds: int,
     threshold: float = 0.8,
-    prev_in_set: Iterable[str] = (),
+    prev_in_set: Iterable[str] | None = None,
 ) -> ConvergenceResult:
     similarity = text_similarity(prev_conclusion, conclusion)
 
@@ -148,7 +148,9 @@ def evaluate_convergence(
 
     claim_keys = {claim.key for claim in blackboard.claims}
     current_in = accepted & claim_keys
-    survival = jaccard(current_in, set(prev_in_set))
+    # 第 1 轮没有「上一轮存活集」，不能据此宣称论证图稳定。
+    stability_known = prev_in_set is not None
+    survival = jaccard(current_in, set(prev_in_set)) if stability_known else 1.0
     unresolved = blackboard.unresolved_questions()
     open_count = sum(
         1 for question in unresolved if question.severity in LETHAL_SEVERITIES
@@ -156,19 +158,20 @@ def evaluate_convergence(
     low_open_count = len(unresolved) - open_count
 
     reason: str | None = None
-    if raised_count == 0 and open_count == 0:
-        if similarity >= 0.9:
-            reason = f"质询枯竭 + 差分收敛（相似度 {similarity:.2f}）"
-        else:
-            reason = f"质询枯竭，但结论仍有变化（相似度 {similarity:.2f}）"
+    if raised_count == 0 and open_count == 0 and similarity >= threshold:
+        reason = f"质询枯竭 + 差分收敛（相似度 {similarity:.2f}）"
     elif (
-        similarity >= threshold
+        stability_known
+        and similarity >= threshold
         and open_count == 0
         and survival >= 0.9
     ):
         reason = f"论证图稳定 + 差分收敛（相似度 {similarity:.2f}）"
     elif round_no >= max_rounds:
-        reason = f"达到最大轮数上限（{max_rounds} 轮）"
+        if raised_count == 0 and open_count == 0:
+            reason = f"质询枯竭，但结论仍有变化（达到 {max_rounds} 轮上限）"
+        else:
+            reason = f"达到最大轮数上限（{max_rounds} 轮）"
 
     return ConvergenceResult(
         converged=reason is not None,
@@ -319,6 +322,8 @@ def judge_confidence(reason: str | None, stable: dict) -> str:
     defeated = len(stable.get("defeated", []))
     divergences = len(stable.get("divergences", []))
     backed = stable.get("conclusion_backed")
+    root_status = stable.get("root_status", "supported")
+    supported_count = len(stable.get("supported", []))
 
     if not reason:
         return "低：未收敛，需要更多轮次或外部证据"
@@ -327,15 +332,21 @@ def judge_confidence(reason: str | None, stable: dict) -> str:
         and open_count == 0
         and defeated == 0
         and divergences <= 1
+        and root_status == "supported"
+        and supported_count > 0
     ):
         if backed is False:
             return "中：质询已闭环，但结论未被存活主张支撑，需要人工核对论证链"
         return "高：质询闭环，主张均在论证图中存活，残余分歧不超过 1 项"
     if "差分收敛" in reason and open_count == 0:
+        if root_status == "defeated":
+            return "中：结论本身被未解质询击败，只能作为反例或待验证假设"
         if backed is False:
             return "中：结论稳定，但未被存活主张支撑，且仍有分歧需要人工裁决"
         return (
             f"中：结论稳定，但仍有 {defeated} 条主张被证伪、"
             f"{divergences} 项残余分歧需要人工裁决"
         )
-    return f"低：达到轮数上限或存在 {open_count} 条未决质询，结论仅作参考"
+    if open_count:
+        return f"低：仍有 {open_count} 条未决质询，结论仅作参考"
+    return "低：未在轮数上限内收敛，结论仅作参考"

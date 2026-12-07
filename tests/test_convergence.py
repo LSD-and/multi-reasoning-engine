@@ -137,6 +137,8 @@ def test_stable_answer_grades_and_defeats():
 
 def test_judge_confidence_levels():
     stable = {
+        "root_status": "supported",
+        "supported": [{"key": "C1"}],
         "open_questions": [],
         "defeated": [],
         "divergences": [],
@@ -229,3 +231,97 @@ def test_low_severity_question_is_residual_not_lethal():
     assert result.open_count == 0
     assert result.low_open_count == 1
     assert result.converged is True
+
+
+def test_exhausted_questions_do_not_converge_if_conclusion_changed():
+    """质询枯竭但结论仍在变化时，不应宣告收敛，应继续下一轮。"""
+    board = Blackboard(question="测试问题")
+    board.add_claim("主张一", [])
+    board.conclusion = "新结论"
+
+    result = evaluate_convergence(
+        prev_conclusion="完全不同的旧结论表述",
+        conclusion="新结论",
+        blackboard=board,
+        raised_count=0,
+        round_no=1,
+        max_rounds=3,
+        threshold=0.8,
+    )
+    assert result.converged is False
+    assert result.reason is None
+
+
+def test_conceded_question_counts_as_blocking():
+    board = Blackboard(question="测试问题")
+    claim = board.add_claim("主张一", ["模型自述证据"])
+    question = board.add_question(
+        by="B",
+        target="A",
+        text="成本是否可覆盖？",
+        falsify_if="若无法覆盖则不成立",
+        claim_ref=claim.key,
+    )
+    board.answer(question, "接受但暂未修订", "concede")
+    board.conclusion = "稳定结论"
+    board.conclusion_support = [claim.key]
+
+    stable = build_stable_answer(board)
+    assert [item["key"] for item in stable["open_questions"]] == [question.key]
+    assert stable["open_questions"][0]["blocking"] is True
+
+    result = evaluate_convergence(
+        prev_conclusion="稳定结论",
+        conclusion="稳定结论",
+        blackboard=board,
+        raised_count=0,
+        round_no=1,
+        max_rounds=3,
+        threshold=0.8,
+    )
+    assert result.open_count == 1
+    assert result.converged is False
+    assert judge_confidence("质询枯竭 + 差分收敛（相似度 1.00）", stable).startswith("低")
+
+
+def test_first_round_cannot_claim_graph_stability():
+    """第 1 轮没有上一轮存活集，即使结论相同也不能判定「论证图稳定」。"""
+    board = Blackboard(question="测试问题")
+    board.add_claim("主张一", [])
+    board.conclusion = "稳定结论"
+
+    result = evaluate_convergence(
+        prev_conclusion="稳定结论",
+        conclusion="稳定结论",
+        blackboard=board,
+        raised_count=2,
+        round_no=1,
+        max_rounds=3,
+        threshold=0.8,
+        prev_in_set=None,
+    )
+    assert result.converged is False
+    assert result.reason is None
+
+
+def test_confidence_not_high_when_root_defeated():
+    stable = {
+        "root_status": "defeated",
+        "open_questions": [],
+        "defeated": [],
+        "divergences": [],
+        "conclusion_backed": True,
+    }
+    assert judge_confidence("质询枯竭 + 差分收敛（相似度 1.00）", stable).startswith("中")
+
+
+def test_confidence_not_high_without_supported_claims():
+    stable = {
+        "root_status": "supported",
+        "supported": [],
+        "open_questions": [],
+        "defeated": [],
+        "divergences": [],
+        "conclusion_backed": None,
+    }
+    assert judge_confidence("质询枯竭 + 差分收敛（相似度 1.00）", stable).startswith("中")

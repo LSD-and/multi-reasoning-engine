@@ -105,11 +105,8 @@ def _summary(run: Run) -> RunSummary:
 
 
 def _grade(evidence: list[str]) -> str:
-    if len(evidence) >= 2:
-        return "确认"
-    if len(evidence) == 1:
-        return "疑似"
-    return "推测"
+    # 运行中尚无稳定答案，无法核验证据来源，最多标为「疑似」。
+    return "疑似" if evidence else "推测"
 
 
 def _collect_attachments(
