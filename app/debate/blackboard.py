@@ -4,12 +4,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from app.debate.types import Claim, Divergence, Question, RejectedOption, Revision
+from app.debate.types import (
+    Attachment,
+    Claim,
+    Divergence,
+    Question,
+    RejectedOption,
+    Revision,
+)
 
 
 @dataclass
 class Blackboard:
     question: str
+    attachments: list[Attachment] = field(default_factory=list)
+    template: Attachment | None = None
+    report_md: str = ""
+    report_meta: dict = field(default_factory=dict)
+    template_slots: list[dict] = field(default_factory=list)
     conclusion: str = ""
     assumptions: list[str] = field(default_factory=list)
     claims: list[Claim] = field(default_factory=list)

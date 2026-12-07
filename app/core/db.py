@@ -28,6 +28,36 @@ def _sqlite_pragmas(dbapi_connection, _record) -> None:  # pragma: no cover - �
     cursor.close()
 
 
+def _ensure_run_columns(connection) -> None:
+    """轻量迁移：create_all 不会给已有表补列，这里补新增字段。"""
+    from sqlalchemy import inspect
+
+    inspector = inspect(connection)
+    if "debate_runs" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("debate_runs")}
+    if "attachments_json" not in columns:
+        connection.execute(
+            text("ALTER TABLE debate_runs ADD COLUMN attachments_json TEXT")
+        )
+    if "mode" not in columns:
+        connection.execute(
+            text("ALTER TABLE debate_runs ADD COLUMN mode VARCHAR(16) DEFAULT 'debate'")
+        )
+    extra_columns = {
+        "template_name": "VARCHAR(200)",
+        "template_text": "TEXT",
+        "template_data": "TEXT",
+        "report_md": "TEXT",
+        "report_json": "TEXT",
+    }
+    for name, ddl in extra_columns.items():
+        if name not in columns:
+            connection.execute(
+                text(f"ALTER TABLE debate_runs ADD COLUMN {name} {ddl}")
+            )
+
+
 class Database:
     """封装引擎生命周期，便于在 FastAPI lifespan 中统一管理。"""
 
@@ -48,6 +78,7 @@ class Database:
 
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(_ensure_run_columns)
 
     async def ping(self) -> None:
         async with self.engine.connect() as conn:

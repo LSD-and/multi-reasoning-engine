@@ -6,6 +6,12 @@ from dataclasses import dataclass, field
 
 
 @dataclass
+class Attachment:
+    name: str
+    text: str
+
+
+@dataclass
 class Claim:
     key: str
     text: str
