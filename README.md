@@ -9,6 +9,22 @@
 
 ---
 
+## 近期更新
+
+| 能力 | 说明 |
+| --- | --- |
+| 登录鉴权 | 访问首页跳转登录页，`/api/auth/login` 签发 HttpOnly 会话 Cookie；除登录相关接口与 `/healthz` 外，其余 `/api` 接口均需登录 |
+| 附件上传 | 支持 txt / md / csv / json / 代码、PDF、DOCX 与图片；文本注入三角色提示词，图片附在 Word 报告末尾 |
+| 报告导出 | 运行完成后可下载 Markdown 或 Word；Word 支持按上传模板原位填充，保留模板中的段落、表格、图片与样式 |
+| 报告完整性 | 逐章审查章节覆盖与缺失项，输出完整度百分比与待补充清单 |
+| 运行取消 | `POST /api/runs/{id}/cancel` 可中止进行中的运行 |
+| 部署文档 | 新增 [部署指南](docs/DEPLOY.md)：服务器部署、HTTPS、备份与排障 |
+| 测试 | 新增报告导出与 Word 模板填充校验测试 |
+
+> 登录默认账号 `admin`、密码 `multi`，部署前请通过 `DEBATE_AUTH_USERNAME` / `DEBATE_AUTH_PASSWORD` 修改。
+
+---
+
 ## 1. 它解决什么问题
 
 单个模型给出长答案时，常见问题是：
@@ -117,11 +133,16 @@ debate-engine/
 ├── docker-compose.yml          api + postgres:16
 ├── .dockerignore / .env.example / .gitignore
 ├── requirements.txt / requirements-dev.txt / pytest.ini
+├── mindmap.html                彩色思维导图（架构 / 流程 / 使用指南）
+├── docs/DEPLOY.md              服务器部署、HTTPS、备份与排障
 ├── app/
-│   ├── main.py                 FastAPI 入口与生命周期
+│   ├── main.py                 FastAPI 入口、登录守卫、生命周期
 │   ├── core/
 │   │   ├── config.py           DEBATE_* 环境变量
-│   │   └── db.py               异步引擎、会话、SQLite WAL
+│   │   ├── db.py               异步引擎、会话、SQLite WAL
+│   │   ├── auth.py             会话 Cookie 签发与校验
+│   │   ├── files.py            附件文本抽取（PDF / DOCX / 图片压缩）
+│   │   └── report.py           Markdown → Word 导出与模板原位填充
 │   ├── db/models.py            Run/Round/Claim/Question/Revision/Divergence/Event
 │   ├── schemas/debate.py       请求与响应契约
 │   ├── providers/
@@ -134,11 +155,14 @@ debate-engine/
 │   │   ├── roles.py            三角色提示词与 JSON 解析
 │   │   ├── convergence.py      相似度 / 攻击图 / 稳定答案 / 置信度
 │   │   └── orchestrator.py     会话编排 + 事件 + 落库
-│   ├── api/routes.py           REST + SSE
-│   └── web/                    index.html / styles.css / app.js
+│   ├── api/
+│   │   ├── auth.py             登录 / 登出 / 当前身份
+│   │   └── routes.py           REST + SSE + 报告下载
+│   └── web/                    index / login / styles / app.js / favicon
 └── tests/
     ├── test_convergence.py
-    └── test_session.py
+    ├── test_session.py
+    └── test_report.py
 ```
 
 ---
@@ -246,6 +270,9 @@ docker compose up --build -d
 | `POST` | `/api/runs` | 创建运行，立即返回 `202`，后台执行 |
 | `GET` | `/api/runs` | 历史运行（`?limit=20`） |
 | `GET` | `/api/runs/{id}` | 完整详情：结论、稳定答案、主张、质询、修订、轮次 |
+| `POST` | `/api/runs/{id}/cancel` | 取消进行中的运行 |
+| `GET` | `/api/runs/{id}/report` | 下载 Markdown 报告 |
+| `GET` | `/api/runs/{id}/report.docx` | 下载 Word 报告（含完整度、待补充清单与图片） |
 | `GET` | `/api/runs/{id}/events` | SSE 实时事件流（`?after=seq`） |
 | `GET` | `/api/runs/{id}/events/history` | 事件历史（JSON，便于排查） |
 | `GET` | `/docs` | OpenAPI 文档 |
@@ -342,7 +369,8 @@ pytest -q
 - 收敛判定（质询枯竭、最大轮数）；
 - 稳定答案的证据分级；
 - Mock Provider 的完整两轮会话与事件序列；
-- 角色 JSON 解析（含代码围栏）。
+- 角色 JSON 解析（含代码围栏）；
+- 报告导出：Markdown → Word 转换、模板段落定位与填充校验。
 
 ---
 
@@ -357,7 +385,8 @@ pytest -q
   误杀其他副本正在执行的任务，但执行任务的副本若直接崩溃，该运行会在超时后标记为 failed。
   需要更强保证时，建议把调度迁移到 Celery / Arq / 队列服务；
 - **SSE 轮询**：以数据库为中心，简单可靠，但事件延迟受 `DEBATE_SSE_POLL_INTERVAL` 影响；
-- **未实现鉴权与配额**：公网部署前请加反向代理鉴权、限流与 HTTPS。
+- **鉴权已内置，但无配额**：页面与 API 需登录（HttpOnly Cookie 会话），默认单账号；
+  未做限流、多用户权限与审计分级，公网部署仍建议加反向代理、HTTPS 与访问控制。
 
 ---
 
