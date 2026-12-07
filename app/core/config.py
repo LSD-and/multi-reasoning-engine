@@ -39,6 +39,21 @@ class Settings(BaseSettings):
     # 运行超过该秒数没有任何心跳，才判定为残留任务（支持多副本重启）
     stale_run_seconds: int = 300
 
+    # 参考资料上传：单文件大小、单文件抽取上限、注入提示词的总字符上限
+    upload_max_bytes: int = 2 * 1024 * 1024
+    upload_max_chars: int = 20000
+    reference_char_limit: int = 12000
+    max_attachments: int = 5
+
+    # 登录会话（默认仅用于本地体验，部署前请修改密码）
+    auth_enabled: bool = True
+    auth_username: str = "admin"
+    auth_password: str = "multi"
+    auth_secret: str = ""
+    auth_cookie_name: str = "multi_session"
+    auth_session_days: int = 7
+    auth_cookie_secure: bool = False
+
     @property
     def cors_origin_list(self) -> list[str]:
         if self.cors_origins.strip() == "*":

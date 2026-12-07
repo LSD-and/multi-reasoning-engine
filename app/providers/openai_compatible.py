@@ -43,13 +43,19 @@ class OpenAICompatibleProvider(LLMProvider):
         role: str,
         context: dict[str, Any],
     ) -> str:
+        content: Any = user
+        if context.get("images"):
+            content = [{"type": "text", "text": user}]
+            for image in context["images"]:
+                content.append({"type": "text", "text": image["name"]})
+                content.append({"type": "image_url", "image_url": {"url": image["data_url"]}})
         payload = {
             "model": self._model,
             "temperature": 0.2,
             "max_tokens": self._max_tokens,
             "messages": [
                 {"role": "system", "content": system},
-                {"role": "user", "content": user},
+                {"role": "user", "content": content},
             ],
         }
         headers = {"Content-Type": "application/json"}
